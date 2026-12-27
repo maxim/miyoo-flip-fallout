@@ -1,0 +1,20 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/loadsave.h b/src/loadsave.h
+index f9c0c0cc9696e05c7c9c8afc46565df78393560a..4b37aff762eda7d146d614edfd83da75888bc5e4 100644
+--- a/src/loadsave.h
++++ b/src/loadsave.h
+@@ -16,6 +16,11 @@ int lsgLoadGame(LoadSaveMode mode);
+ void lsgDevSetLoadGameSlot(int slot);
+ int lsgGetTotalSlotCount();
+ bool _isLoadingGame();
++
++// The player's place while the Flip sleeps or is off (flip_place.cc): one save
++// beyond the slots in the menus. Never touches the selected slot.
++bool lsgSavePlace();
++bool lsgLoadPlace();
+ int mapIdBeingLoaded();
+ void lsgInit();
+ int MapDirErase(const char* path, const char* extension);

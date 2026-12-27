@@ -1,0 +1,46 @@
+#!/bin/bash
+# Put the built engine and your own copy of the game into card/, ready for the Flip's card.
+#   ./package fallout2     FALLOUT2                          Fallout 2 as it was sold
+#   ./package fallout2-rpu FALLOUT2 rpu_v2.4.34.zip          with the Restoration Project
+#   ./package fallout1     FALLOUT2 Fallout1in2.zip FALLOUT1 Fallout 1, with Fallout et tu
+#
+# FALLOUT2 and FALLOUT1 are the folders where the games are installed. They're only
+# read. Run ./build first. README.md says where to get the mods.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+
+fail() { echo "$*" >&2; exit 1; }
+usage() { sed -n '2,/^set/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 1; }
+full_path() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
+
+game=${1:-} fallout2=${2:-} mod=${3:-} fallout1=${4:-}
+case $game in
+  fallout2)     [ $# = 2 ] || usage; folder=fo2 ;;
+  fallout2-rpu) [ $# = 3 ] || usage; folder=fo2rpu ;;
+  fallout1)     [ $# = 4 ] || usage; folder=fo1ettu ;;
+  *) usage ;;
+esac
+
+[ -x "$here/out/fallout2-ce" ] || fail 'Run ./build first'
+[ -d "$fallout2" ] || fail "No such folder: $fallout2"
+[ -z "$mod" ] || [ -f "$mod" ] || fail "No such file: $mod"
+[ -z "$fallout1" ] || [ -d "$fallout1" ] || fail "No such folder: $fallout1"
+
+# Saves live inside the game's folder, so an existing one is never written over.
+ports=$here/card/Roms/ports
+[ ! -e "$ports/$folder" ] || fail "$ports/$folder is there already. Move it away or delete it first."
+
+image=miyoo-flip-fallout:$(cksum < "$here/Dockerfile" | cut -d ' ' -f 1)
+docker image inspect "$image" > /dev/null 2>&1 || fail "Docker isn't running, or ./build hasn't run on this computer"
+
+mkdir -p "$ports"
+mounts=(-v "$(full_path "$fallout2"):/fallout2:ro")
+[ -z "$mod" ] || mounts+=(-v "$(full_path "$mod"):/mod.zip:ro")
+[ -z "$fallout1" ] || mounts+=(-v "$(full_path "$fallout1"):/fallout1:ro")
+
+docker run --rm --platform linux/arm64 --network none --user "$(id -u):$(id -g)" \
+  -v "$here:/repo:ro" -v "$ports:/ports" "${mounts[@]}" \
+  "$image" python3 -I -B -u /repo/package.py "$game"
+
+echo
+echo "Done. Copy what's inside $here/card to the card. README.md says how."

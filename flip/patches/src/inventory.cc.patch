@@ -1,0 +1,1362 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-27
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/inventory.cc b/src/inventory.cc
+index a70d44e75a9bd6159e36d4326d5eb4fcda69db82..5c9dea7548753cf92c9b24d2b18f0dd72156c345 100644
+--- a/src/inventory.cc
++++ b/src/inventory.cc
+@@ -1,4 +1,6 @@
+ #include "inventory.h"
++#include "flip_assist.h"
++#include "flip_pad.h"
+ 
+ #include <assert.h>
+ #include <stdio.h>
+@@ -363,7 +365,11 @@ static void inventorySetCursor(int cursor);
+ static void inventoryItemSlotOnMouseEnter(int btn, int keyCode);
+ static void inventoryItemSlotOnMouseExit(int btn, int keyCode);
+ static void _inven_update_lighting(Object* activeItem);
+-static void _inven_pickup(int keyCode, int indexOffset);
++enum class InventoryAction {
++    None, Equip, Hand1, Hand2, Unequip, Reload, Open, Use, Unload, Examine, Drop,
++};
++
++static void _inven_pickup(int keyCode, int indexOffset, InventoryAction action = InventoryAction::None);
+ static void _switch_hand(Object* sourceItem, Object** targetSlot, Object** sourceSlot, int itemIndex);
+ static void _adjust_fid();
+ static void inventoryRenderSummary();
+@@ -373,13 +379,14 @@ static void inventoryDrawCenteredText(unsigned char* buffer, int pitch, int widt
+ static void inventoryExamineItem(Object* critter, Object* item);
+ static void inventorySetLeftPaneCritter(Object* critter, Object* target, int inventoryWindowType);
+ static void inventoryWindowOpenContextMenu(int eventCode, int inventoryWindowType);
+-static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr);
++static bool _ctrl_pressed();
++static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr, bool immediate = _ctrl_pressed(), bool padMove = false);
+ static std::pair<int, int> barterComputeTablesValue(Object* dude, Object* npc, bool offerButton = false);
+ static std::pair<int, int> barterComputeTablesWeight(Object* dude, Object* npc);
+ static int barterAttemptTransaction(Object* dude, Object* offerTable, Object* npc, Object* barterTable);
+ static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer, bool fromInventory, bool immediate);
+-static void barterMoveToTable(Object* item, int quantity, int slotIndex, int indexOffset, Object* npc, Object* sourceTable, bool fromDude);
+-static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Object* npc, Object* sourceTable, bool fromDude);
++static void barterMoveToTable(Object* item, int quantity, int slotIndex, int indexOffset, Object* npc, Object* sourceTable, bool fromDude, bool immediate = _ctrl_pressed(), bool padMove = false);
++static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Object* npc, Object* sourceTable, bool fromDude, bool immediate = _ctrl_pressed(), bool padMove = false);
+ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable, int draggedSlotIndex);
+ static void _container_enter(int keyCode, int inventoryWindowType);
+ static void _container_exit(int keyCode, int inventoryWindowType);
+@@ -391,7 +398,7 @@ static int inventoryQuantitySelect(int inventoryWindowType, Object* item, int ma
+ static int inventoryQuantityWindowInit(int inventoryWindowType, Object* item);
+ static int inventoryQuantityWindowFree(int inventoryWindowType);
+ static void inventoryDisplayMessage(int num);
+-static bool _ctrl_pressed();
++
+ static void _drag_item_loop(Object* item, bool immediate);
+ static void inventoryNormalLayoutUpdate();
+ static bool inventoryBackgroundLoad(FrmImage& image, InterfaceFrameId col1FrmId, const char* col2Name, int columns);
+@@ -1698,6 +1705,207 @@ static int inventoryMessageListFree()
+     return 0;
+ }
+ 
++// Mirror the value already computed by barterDisplayTables. Asking for
++// another quote every frame would also run the sfall BarterPrice hook.
++static int inventoryNavRequest;
++static int inventoryNavOffer;
++
++static bool inventoryCanReload(Object* weapon, Object* ammo, bool& replaceAmmo);
++
++// Only indexes survive across polls. The backing Inventory, stack offset
++// and reversed item slot can all change during one native action.
++struct InventoryNav {
++    InventoryWindowType window;
++    FlipNavKind kind;
++    int pane = 0;
++    int selected[4] {};
++    enum Equipment { Armor, Hand1, Hand2, LeaveBag };
++
++    explicit InventoryNav(InventoryWindowType type)
++        : window(type)
++    {
++        if (normal()) kind = FlipNavKind::Inventory;
++        else if (trade()) kind = FlipNavKind::Barter;
++        else if (loot()) kind = _gIsSteal ? FlipNavKind::Steal : FlipNavKind::Loot;
++        else kind = FlipNavKind::UseItemOn;
++        flipNavOpen(kind);
++        flipNavSetPolling(true);
++    }
++
++    bool normal() const { return window == INVENTORY_WINDOW_TYPE_NORMAL; }
++    bool trade() const { return window == INVENTORY_WINDOW_TYPE_TRADE; }
++    bool loot() const { return window == INVENTORY_WINDOW_TYPE_LOOT; }
++    bool equipped() const { return normal() && pane == 1; }
++    int lastList() const { return trade() ? 3 : loot() ? 1 : 0; }
++
++    assist::ScrollGrid grid(int index)
++    {
++        if (trade() && index == 1) return { gPlayerTableInventory->length, 1, gInventorySlotsCount, gPlayerTableOffset, selected[index] };
++        if (trade() && index == 2) return { gBartererTableInventory->length, 1, gInventorySlotsCount, gBartererTableOffset, selected[index] };
++        int cols = normal() ? inventoryLayout.columns : loot() ? inventoryLootLayout.columns : 1;
++        int rows = trade() ? gInventorySlotsCount : INVENTORY_ROWS;
++        if (index == 0) return { _pud->length, cols, rows, _stack_offset[_curr_stack], selected[0] };
++        return { _target_pud->length, cols, rows, _target_stack_offset[_target_curr_stack], selected[index] };
++    }
++
++    bool clamp(bool reset = false)
++    {
++        bool changed = false;
++        for (int i = 0; i <= lastList(); i++) {
++            auto list = grid(i);
++            int before = list.scrollOffset;
++            if (reset) selected[i] = before;
++            list.clamp();
++            if (before != list.scrollOffset) changed = true;
++        }
++        if (normal() && selected[1] == LeaveBag && !_curr_stack) selected[1] = Armor;
++        return changed;
++    }
++
++    int key()
++    {
++        if (equipped()) {
++            static const int buttons[] = { INVENTORY_ARMOR_KEY, INVENTORY_HAND_LEFT_KEY, INVENTORY_HAND_RIGHT_KEY, 2500 };
++            return buttons[selected[1]];
++        }
++        int slot = grid(pane).visibleSlot();
++        if (slot < 0) return -1;
++        static const int tradeKeys[] = { 1000, 2300, 2400, 2000 };
++        int base = trade() ? tradeKeys[pane] : pane ? 2000 : 1000;
++        return base + slot;
++    }
++
++    SDL_Rect rect(bool wholePane)
++    {
++        Rect win;
++        windowGetRect(gInventoryWindow, &win);
++        if (equipped()) {
++            const int slot = selected[1];
++            if (slot == LeaveBag) return { win.left + inventoryLayout.bodyViewX, win.top + INVENTORY_PC_BODY_VIEW_Y, INVENTORY_BODY_VIEW_WIDTH, INVENTORY_BODY_VIEW_HEIGHT };
++            int x = slot == Armor ? inventoryLayout.armorSlotX : slot == Hand1 ? inventoryLayout.leftHandSlotX : inventoryLayout.rightHandSlotX;
++            int y = slot == Armor ? INVENTORY_ARMOR_SLOT_Y : INVENTORY_LEFT_HAND_SLOT_Y;
++            return { win.left + x, win.top + y, INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LARGE_SLOT_HEIGHT };
++        }
++        auto list = grid(pane);
++        int x = normal() ? inventoryLayout.scrollerX : INVENTORY_SCROLLER_X;
++        int y = normal() ? inventoryLayout.scrollerY : INVENTORY_SCROLLER_Y;
++        if (loot()) {
++            x = inventoryLootGetSlotX(pane == 1, 0);
++            y = inventoryLootGetSlotY(0);
++        } else if (trade()) {
++            static const int xs[] = { INVENTORY_TRADE_LEFT_SCROLLER_X, INVENTORY_TRADE_INNER_LEFT_SCROLLER_X,
++                INVENTORY_TRADE_INNER_RIGHT_SCROLLER_X, INVENTORY_TRADE_RIGHT_SCROLLER_X };
++            x = xs[pane];
++            y = pane == 1 || pane == 2 ? INVENTORY_TRADE_INNER_SCROLLER_Y : INVENTORY_TRADE_SCROLLER_Y;
++        }
++        x += win.left;
++        y += win.top;
++        if (wholePane) return { x, y, list.columns * INVENTORY_SLOT_WIDTH, list.visibleRows * INVENTORY_SLOT_HEIGHT };
++        int slot = list.visibleSlot();
++        if (slot < 0) return {};
++        return { x + slot % list.columns * INVENTORY_SLOT_WIDTH, y + slot / list.columns * INVENTORY_SLOT_HEIGHT,
++            INVENTORY_SLOT_WIDTH, INVENTORY_SLOT_HEIGHT };
++    }
++
++    void move(FlipNavCmd cmd)
++    {
++        if (cmd == FlipNavCmd::Activate) {
++            pane = lastList() && _target_pud->length ? lastList() : 0;
++            return;
++        }
++        int dx = cmd == FlipNavCmd::Left ? -1 : cmd == FlipNavCmd::Right ? 1 : 0;
++        if (equipped()) {
++            int& slot = selected[1];
++            if (cmd == FlipNavCmd::Up) {
++                if (slot == Hand1 || slot == Hand2) slot = Armor;
++                else if (_curr_stack) slot = LeaveBag;
++            } else if (cmd == FlipNavCmd::Down) {
++                if (slot == LeaveBag) slot = Armor;
++                else if (slot == Armor) slot = Hand1;
++            } else if (dx > 0 && slot == Hand1) slot = Hand2;
++            else if (dx < 0 && slot == Hand2) slot = Hand1;
++            else if (dx < 0) pane = 0;
++            return;
++        }
++        auto list = grid(pane);
++        if (cmd == FlipNavCmd::Up || cmd == FlipNavCmd::Down) list.moveVertical(cmd == FlipNavCmd::Up ? -1 : 1);
++        if (cmd == FlipNavCmd::PageUp || cmd == FlipNavCmd::PageDown) list.page(cmd == FlipNavCmd::PageUp ? -1 : 1);
++        if (dx) {
++            int cross = list.moveHorizontal(dx);
++            if (normal() && cross > 0) {
++                pane = 1;
++                selected[1] = list.visibleSlot() / list.columns >= 4 ? Hand1 : Armor;
++            } else {
++                pane = std::clamp(pane + cross, 0, lastList());
++            }
++        }
++    }
++
++    void redraw()
++    {
++        _display_inventory(_stack_offset[_curr_stack], -1, window);
++        if (loot() || trade()) _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, window);
++        if (trade()) barterDisplayTables(gInventoryBarterBackgroundWindow, gPlayerTableObj, gBartererTableObj, -1);
++        windowRefresh(gInventoryWindow);
++    }
++
++    void publish(const char* description = nullptr);
++
++    // Navigation is consumed here; the owning loop dispatches actual game
++    // actions. Do not reset the hold repeater between ordinary idle polls.
++    FlipNavCmd take(int keyCode, MouseButtonEvent mouse)
++    {
++        FlipNavCmd cmd = flipNavTake();
++        if (!flipNavActive()) return cmd == FlipNavCmd::Cancel ? cmd : FlipNavCmd::None; // B works without focus, too
++        // Hand native scrolling and pointer clicks back to the original
++        // code. Unbound buttons (e.g. X on an empty offer) need not dismiss
++        // the focus when the native loop ignores their keystrokes.
++        const bool ignored = keyCode == KEY_LOWERCASE_I || (keyCode == KEY_RETURN && !inventoryFlipCanTakeAll());
++        if ((keyCode != -1 && !ignored)
++            || (mouse & (MouseButtonEvent::AnyButtonDown | MouseButtonEvent::Wheel)) != MouseButtonEvent::None) {
++            flipNavDeactivate();
++            return FlipNavCmd::None;
++        }
++        if (keyCode != -1 || cmd == FlipNavCmd::None) return FlipNavCmd::None;
++        bool dirty = clamp(cmd == FlipNavCmd::Activate);
++        if (cmd >= FlipNavCmd::Activate && cmd <= FlipNavCmd::PageDown) {
++            int before = equipped() ? 0 : grid(pane).scrollOffset;
++            int oldPane = pane;
++            move(cmd);
++            if (dirty || (oldPane == pane && !equipped() && grid(pane).scrollOffset != before)) redraw();
++            publish();
++            return FlipNavCmd::None;
++        }
++        return cmd;
++    }
++
++    void refresh(bool redrawAll = false)
++    {
++        if (!flipNavActive()) return;
++        if (clamp() || redrawAll) redraw();
++        publish();
++    }
++
++    // Only suspend for a dispatch that can actually enter a child loop.
++    // Toggling polling on idle frames would suppress every fresh press.
++    static bool idle(FlipNavCmd cmd, int keyCode, MouseButtonEvent mouse)
++    {
++        return cmd == FlipNavCmd::None && keyCode == -1 && mouse == MouseButtonEvent::None;
++    }
++
++    void finishUpdate()
++    {
++        // Native clicks can shrink lists too. Respect the pointer's scroll
++        // position instead of forcing the last D-pad selection into view.
++        if (flipPadActive() && !flipNavActive() && clamp(true)) redraw();
++        flipNavSetPolling(true);
++        scheduler.finishUpdate();
++    }
++
++    void examine();
++    void normalAction(FlipNavCmd cmd, int& keyCode);
++};
++
+ // 0x46E7B0
+ void inventoryOpen()
+ {
+@@ -1741,10 +1949,13 @@ void inventoryOpen()
+     _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_NORMAL);
+     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
+     ScopedGameMode gm(GameMode::kInventory);
++    InventoryNav focus(INVENTORY_WINDOW_TYPE_NORMAL);
+ 
+     for (;;) {
+         int keyCode = inputGetInput();
+         MouseButtonEvent mouseEvent = mouseGetEvent();
++        FlipNavCmd cmd = focus.take(keyCode, mouseEvent);
++        FlipNavPollGuard dispatch(focus.idle(cmd, keyCode, mouseEvent));
+         InventoryScrollerDisplayContext inventoryScrollerContext { INVENTORY_WINDOW_TYPE_NORMAL, nullptr };
+         Rect normalRect = { inventoryLayout.scrollerX, inventoryLayout.scrollerY, inventoryLayout.scrollerX + inventoryLayout.scrollerWidth, inventoryLayout.scrollerY + inventoryLayout.scrollerHeight };
+         InventoryScroller normalScroller {
+@@ -1779,7 +1990,10 @@ void inventoryOpen()
+             break;
+         }
+ 
+-        if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X) {
++        if (cmd != FlipNavCmd::None) {
++            focus.normalAction(cmd, keyCode);
++            if (keyCode == KEY_ESCAPE) break;
++        } else if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X) {
+             showQuitConfirmationDialog();
+         } else if (keyCode == 2500) {
+             _container_exit(keyCode, INVENTORY_WINDOW_TYPE_NORMAL);
+@@ -1805,8 +2019,9 @@ void inventoryOpen()
+             }
+         }
+ 
+-        scheduler.finishUpdate();
++        focus.finishUpdate();
+     }
++    flipNavClose();
+ 
+     _inven_dude = _stack[0];
+     _adjust_fid();
+@@ -2544,6 +2759,15 @@ static void _display_target_inventory(int stackOffset, int dragSlotIndex, Invent
+     }
+ }
+ 
++// The counter counts ammo boxes, but the slot and HUD show rounds.
++static int inventoryDisplayQuantity(Object* item, int quantity, bool isDragged)
++{
++    if (itemGetType(item) == ITEM_TYPE_AMMO) {
++        return ammoGetCapacity(item) * (quantity - 1) + (isDragged ? 0 : ammoGetQuantity(item));
++    }
++    return quantity > 1 ? quantity - (isDragged ? 1 : 0) : 0;
++}
++
+ // Renders inventory item quantity.
+ //
+ // 0x4705A0
+@@ -2554,22 +2778,7 @@ static void _display_inventory_info(Object* item, int quantity, unsigned char* d
+ 
+     char formattedText[12];
+ 
+-    // NOTE: Original code is slightly different and probably used goto.
+-    int displayQuantity = 0;
+-    if (itemGetType(item) == ITEM_TYPE_AMMO) {
+-        displayQuantity = ammoGetCapacity(item) * (quantity - 1);
+-        if (!isDragged) {
+-            displayQuantity += ammoGetQuantity(item);
+-        }
+-    } else {
+-        if (quantity > 1) {
+-            displayQuantity = quantity;
+-            if (isDragged) {
+-                // Note: can display "x1" during drag, which is otherwise not possible.
+-                displayQuantity -= 1;
+-            }
+-        }
+-    }
++    int displayQuantity = inventoryDisplayQuantity(item, quantity, isDragged);
+ 
+     if (displayQuantity > 0) {
+         snprintf(formattedText, sizeof(formattedText), "x%d", std::clamp(displayQuantity, 0, 99999));
+@@ -2897,7 +3106,7 @@ static void _inven_update_lighting(Object* activeItem)
+ }
+ 
+ // 0x470DB8
+-static void _inven_pickup(int buttonCode, int indexOffset)
++static void _inven_pickup(int buttonCode, int indexOffset, InventoryAction action)
+ {
+     Object* item;
+     Object** itemSlot = nullptr;
+@@ -2980,8 +3189,9 @@ static void _inven_pickup(int buttonCode, int indexOffset)
+         _inven_update_lighting(nullptr);
+     }
+ 
+-    // allow ctrl-click to quick unequip or equip item
+-    bool immediate = _ctrl_pressed();
++    // A pad destination is explicit; never consult the current pointer
++    // or the physical Ctrl key to decide a D-pad action.
++    bool immediate = action != InventoryAction::None || _ctrl_pressed();
+     _drag_item_loop(item, immediate);
+ 
+     // drag into inventory list, or ctrl-click from slot
+@@ -3045,7 +3255,8 @@ static void _inven_pickup(int buttonCode, int indexOffset)
+     } else if (!pickUpFromSlot && immediate && itemGetType(item) != ITEM_TYPE_ARMOR) {
+         // ctrl-click non-armor to quick-equip:
+         // default to first empty hand, or left hand if both are full
+-        bool left = gInventoryLeftHandItem == nullptr || gInventoryRightHandItem != nullptr;
++        bool left = action == InventoryAction::Hand1
++            || (action != InventoryAction::Hand2 && (gInventoryLeftHandItem == nullptr || gInventoryRightHandItem != nullptr));
+         if (left) {
+             _switch_hand(item, &gInventoryLeftHandItem, itemSlot, itemIndex);
+         } else {
+@@ -3053,7 +3264,7 @@ static void _inven_pickup(int buttonCode, int indexOffset)
+         }
+ 
+         // drop in left hand slot
+-    } else if (mouseHitTestInWindow(gInventoryWindow, inventoryLayout.leftHandSlotX, INVENTORY_LEFT_HAND_SLOT_Y, inventoryLayout.leftHandSlotX + INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LEFT_HAND_SLOT_MAX_Y)) {
++    } else if (action == InventoryAction::None && mouseHitTestInWindow(gInventoryWindow, inventoryLayout.leftHandSlotX, INVENTORY_LEFT_HAND_SLOT_Y, inventoryLayout.leftHandSlotX + INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_LEFT_HAND_SLOT_MAX_Y)) {
+         if (gInventoryLeftHandItem != nullptr && itemGetType(gInventoryLeftHandItem) == ITEM_TYPE_CONTAINER && gInventoryLeftHandItem != item) {
+             _drop_into_container(gInventoryLeftHandItem, item, itemIndex, itemSlot, count);
+         } else if (gInventoryLeftHandItem == nullptr) {
+@@ -3063,7 +3274,7 @@ static void _inven_pickup(int buttonCode, int indexOffset)
+         }
+ 
+         // drop in right hand slot
+-    } else if (mouseHitTestInWindow(gInventoryWindow, inventoryLayout.rightHandSlotX, INVENTORY_RIGHT_HAND_SLOT_Y, inventoryLayout.rightHandSlotX + INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_RIGHT_HAND_SLOT_MAX_Y)) {
++    } else if (action == InventoryAction::None && mouseHitTestInWindow(gInventoryWindow, inventoryLayout.rightHandSlotX, INVENTORY_RIGHT_HAND_SLOT_Y, inventoryLayout.rightHandSlotX + INVENTORY_LARGE_SLOT_WIDTH, INVENTORY_RIGHT_HAND_SLOT_MAX_Y)) {
+         if (gInventoryRightHandItem != nullptr && itemGetType(gInventoryRightHandItem) == ITEM_TYPE_CONTAINER && gInventoryRightHandItem != item) {
+             _drop_into_container(gInventoryRightHandItem, item, itemIndex, itemSlot, count);
+         } else if (gInventoryRightHandItem == nullptr) {
+@@ -3262,6 +3473,7 @@ void inventoryOpenUseItemOn(Object* targetObj)
+     _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_USE_ITEM_ON);
+     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
+     ScopedGameMode gm(GameMode::kUseOn);
++    InventoryNav focus(INVENTORY_WINDOW_TYPE_USE_ITEM_ON);
+     for (;;) {
+         if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+             break;
+@@ -3271,6 +3483,24 @@ void inventoryOpenUseItemOn(Object* targetObj)
+ 
+         int keyCode = inputGetInput();
+         MouseButtonEvent mouseEvent = mouseGetEvent();
++        FlipNavCmd cmd = focus.take(keyCode, mouseEvent);
++        FlipNavPollGuard dispatch(focus.idle(cmd, keyCode, mouseEvent));
++        bool padUse = cmd == FlipNavCmd::Primary || cmd == FlipNavCmd::Secondary;
++        if (cmd == FlipNavCmd::Cancel) {
++            keyCode = _curr_stack ? 2500 : KEY_ESCAPE;
++        } else if (cmd == FlipNavCmd::Examine) {
++            focus.examine();
++        } else if (padUse) {
++            keyCode = focus.key();
++            Object* item;
++            if (keyCode >= 1000 && _inven_from_button(keyCode, &item, nullptr, nullptr) && itemGetType(item) == ITEM_TYPE_CONTAINER) {
++                _container_enter(keyCode, INVENTORY_WINDOW_TYPE_USE_ITEM_ON);
++                focus.selected[0] = 0;
++                focus.refresh(true);
++                keyCode = -1;
++                padUse = false;
++            }
++        }
+         InventoryScrollerDisplayContext inventoryScrollerContext { INVENTORY_WINDOW_TYPE_USE_ITEM_ON, nullptr };
+         InventoryScroller useItemOnScroller {
+             { INVENTORY_SCROLLER_X, INVENTORY_SCROLLER_Y, INVENTORY_SCROLLER_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_SCROLLER_Y },
+@@ -3291,6 +3521,8 @@ void inventoryOpenUseItemOn(Object* targetObj)
+         switch (keyCode) {
+         case 2500:
+             _container_exit(keyCode, INVENTORY_WINDOW_TYPE_USE_ITEM_ON);
++            focus.selected[0] = _stack_offset[_curr_stack];
++            focus.refresh(true);
+             break;
+         default:
+             inventoryScrollerHandleInput(useItemOnScroller, keyCode, mouseEvent);
+@@ -3301,9 +3533,9 @@ void inventoryOpenUseItemOn(Object* targetObj)
+                 } else {
+                     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
+                 }
+-            } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
++            } else if (padUse || (mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
+                 if (keyCode >= 1000 && keyCode < 1000 + gInventorySlotsCount) {
+-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
++                    if (!padUse && gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_USE_ITEM_ON);
+                     } else {
+                         int inventoryItemIndex = _pud->length - (_stack_offset[_curr_stack] + keyCode - 1000 + 1);
+@@ -3326,8 +3558,8 @@ void inventoryOpenUseItemOn(Object* targetObj)
+                             } else {
+                                 _action_use_an_item_on_object(gDude, targetObj, inventoryItem->item);
+                             }
+-                            // fix for click through bug
+-                            gBlockMouseUpEvent = true;
++                            // Only a pointer press has a matching release to swallow.
++                            if (!padUse) gBlockMouseUpEvent = true;
+                             keyCode = KEY_ESCAPE;
+                         } else {
+                             keyCode = -1;
+@@ -3341,8 +3573,9 @@ void inventoryOpenUseItemOn(Object* targetObj)
+             break;
+         }
+ 
+-        scheduler.finishUpdate();
++        focus.finishUpdate();
+     }
++    flipNavClose();
+ 
+     _exit_inventory(isoWasEnabled);
+ 
+@@ -4257,38 +4490,26 @@ static int _inven_from_button(int keyCode, Object** outItem, Object*** outItemSl
+         InventoryItem* inventoryItem = nullptr;
+         if (keyCode < 2000) {
+             int index = _stack_offset[_curr_stack] + keyCode - 1000;
+-            if (index >= _pud->length) {
+-                break;
+-            }
+-
+-            inventoryItem = &(_pud->items[_pud->length - (index + 1)]);
++            inventoryItem = inventoryGetReversedSlot(_pud, index);
++            if (inventoryItem == nullptr) break;
+             item = inventoryItem->item;
+             owner = _stack[_curr_stack];
+         } else if (keyCode < 2300) {
+             int index = _target_stack_offset[_target_curr_stack] + keyCode - 2000;
+-            if (index >= _target_pud->length) {
+-                break;
+-            }
+-
+-            inventoryItem = &(_target_pud->items[_target_pud->length - (index + 1)]);
++            inventoryItem = inventoryGetReversedSlot(_target_pud, index);
++            if (inventoryItem == nullptr) break;
+             item = inventoryItem->item;
+             owner = _target_stack[_target_curr_stack];
+         } else if (keyCode < 2400) {
+             int index = gPlayerTableOffset + keyCode - 2300;
+-            if (index >= gPlayerTableInventory->length) {
+-                break;
+-            }
+-
+-            inventoryItem = &(gPlayerTableInventory->items[gPlayerTableInventory->length - (index + 1)]);
++            inventoryItem = inventoryGetReversedSlot(gPlayerTableInventory, index);
++            if (inventoryItem == nullptr) break;
+             item = inventoryItem->item;
+             owner = gPlayerTableObj;
+         } else {
+             int index = gBartererTableOffset + keyCode - 2400;
+-            if (index >= gBartererTableInventory->length) {
+-                break;
+-            }
+-
+-            inventoryItem = &(gBartererTableInventory->items[gBartererTableInventory->length - (index + 1)]);
++            inventoryItem = inventoryGetReversedSlot(gBartererTableInventory, index);
++            if (inventoryItem == nullptr) break;
+             item = inventoryItem->item;
+             owner = gBartererTableObj;
+         }
+@@ -4530,56 +4751,15 @@ static void inventoryExamineItem(Object* critter, Object* item)
+     fontSetCurrent(oldFont);
+ }
+ 
+-// 0x47304C
+-static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
++static const GameMouseActionMenuItem* inventoryContextActions(int keyCode, int inventoryWindowType,
++    Object* item, Object** itemSlot, Object* owner, int& actionMenuItemsLength)
+ {
+-    Object* item;
+-    Object** itemSlot;
+-    Object* owner;
+-
+-    int quantity = _inven_from_button(keyCode, &item, &itemSlot, &owner);
+-    if (quantity == 0) {
+-        return;
+-    }
+-
+     ItemType itemType = itemGetType(item);
+-
+-    MouseButtonEvent mouseEvent;
+-    do {
+-        inputGetInput();
+-
+-        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
+-            _display_body(FrmId::Empty(), INVENTORY_WINDOW_TYPE_NORMAL);
+-        }
+-
+-        mouseEvent = mouseGetEvent();
+-        if ((mouseEvent & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
+-            if (inventoryWindowType != INVENTORY_WINDOW_TYPE_NORMAL) {
+-                objectLookAtFunc(_stack[0], item, gInventoryPrintItemDescriptionHandler);
+-            } else {
+-                inventoryExamineItem(_stack[0], item);
+-            }
+-            windowRefresh(gInventoryWindow);
+-            return;
+-        }
+-
+-        scheduler.finishUpdate();
+-    } while ((mouseEvent & MouseButtonEvent::LeftButtonDownRepeat) != MouseButtonEvent::LeftButtonDownRepeat);
+-
+-    inventorySetCursor(INVENTORY_WINDOW_CURSOR_BLANK);
+-
+-    unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
+-
+-    int x;
+-    int y;
+-    mouseGetPosition(&x, &y);
+-
+     bool isPartyMemberLootInventory = inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
+         && owner != gDude
+         && objectIsPartyMember(owner)
+         && critterIsActive(owner);
+ 
+-    int actionMenuItemsLength;
+     const GameMouseActionMenuItem* actionMenuItems;
+     if (keyCode == PARTY_WEAPON_SLOT_KEY || keyCode == PARTY_ARMOR_SLOT_KEY) {
+         // Party member equipped items cannot be dropped from the slots.
+@@ -4645,6 +4825,55 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
+             }
+         }
+     }
++    return actionMenuItems;
++}
++
++static void inventoryRunContextAction(int keyCode, int inventoryWindowType, int actionMenuItem);
++
++// 0x47304C
++static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
++{
++    Object* item;
++    Object** itemSlot;
++    Object* owner;
++
++    int quantity = _inven_from_button(keyCode, &item, &itemSlot, &owner);
++    if (quantity == 0) {
++        return;
++    }
++
++    MouseButtonEvent mouseEvent;
++    do {
++        inputGetInput();
++
++        if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL) {
++            _display_body(FrmId::Empty(), INVENTORY_WINDOW_TYPE_NORMAL);
++        }
++
++        mouseEvent = mouseGetEvent();
++        if ((mouseEvent & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
++            if (inventoryWindowType != INVENTORY_WINDOW_TYPE_NORMAL) {
++                objectLookAtFunc(_stack[0], item, gInventoryPrintItemDescriptionHandler);
++            } else {
++                inventoryExamineItem(_stack[0], item);
++            }
++            windowRefresh(gInventoryWindow);
++            return;
++        }
++
++        scheduler.finishUpdate();
++    } while ((mouseEvent & MouseButtonEvent::LeftButtonDownRepeat) != MouseButtonEvent::LeftButtonDownRepeat);
++
++    inventorySetCursor(INVENTORY_WINDOW_CURSOR_BLANK);
++
++    unsigned char* windowBuffer = windowGetBuffer(gInventoryWindow);
++
++    int x;
++    int y;
++    mouseGetPosition(&x, &y);
++
++    int actionMenuItemsLength;
++    const auto* actionMenuItems = inventoryContextActions(keyCode, inventoryWindowType, item, itemSlot, owner, actionMenuItemsLength);
+ 
+     const InventoryWindowDescription* windowDescription = &(gInventoryWindowDescriptions[inventoryWindowType]);
+     int windowWidth = inventoryGetWindowWidth(inventoryWindowType);
+@@ -4737,6 +4966,40 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
+     _display_inventory(_stack_offset[_curr_stack], -1, inventoryWindowType);
+ 
+     int actionMenuItem = actionMenuItems[menuItemIndex];
++    inventoryRunContextAction(keyCode, inventoryWindowType, actionMenuItem);
++
++    inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
++
++    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL && actionMenuItem != GAME_MOUSE_ACTION_MENU_ITEM_LOOK) {
++        inventoryRenderSummary();
++    }
++
++    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
++        || inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
++        _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, inventoryWindowType);
++    }
++
++    _display_inventory(_stack_offset[_curr_stack], -1, inventoryWindowType);
++
++    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
++        barterDisplayTables(gInventoryBarterBackgroundWindow, gPlayerTableObj, gBartererTableObj, -1);
++    }
++
++    _adjust_fid();
++}
++
++static void inventoryRunContextAction(int keyCode, int inventoryWindowType, int actionMenuItem)
++{
++    Object* item;
++    Object** itemSlot;
++    Object* owner;
++    int quantity = _inven_from_button(keyCode, &item, &itemSlot, &owner);
++    if (quantity == 0) return;
++    ItemType itemType = itemGetType(item);
++    bool isPartyMemberLootInventory = inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
++        && owner != gDude
++        && objectIsPartyMember(owner)
++        && critterIsActive(owner);
+     switch (actionMenuItem) {
+     case GAME_MOUSE_ACTION_MENU_ITEM_DROP: {
+         bool inventoryMoveAlreadyChecked = false;
+@@ -4883,25 +5146,271 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
+     default:
+         break;
+     }
++}
+ 
+-    inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
++// Pad shortcuts are additional destinations for the hand cursor, not
++// synthetic drags. Context actions come from the mouse menu verbatim.
++struct ItemActions {
++    FlipPicker picker;
++    InventoryAction actions[kFlipPickerCapacity] {};
+ 
+-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL && actionMenuItem != GAME_MOUSE_ACTION_MENU_ITEM_LOOK) {
+-        inventoryRenderSummary();
++    void add(InventoryAction action, const char* label)
++    {
++        if (picker.count >= kFlipPickerCapacity) return;
++        const int i = picker.count++;
++        actions[i] = action;
++        snprintf(picker.name[i], sizeof(picker.name[i]), "%s", label);
+     }
+ 
+-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
+-        || inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
+-        _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, inventoryWindowType);
++    explicit ItemActions(int key)
++    {
++        Object* item;
++        Object** slot;
++        Object* owner;
++        if (_inven_from_button(key, &item, &slot, &owner) == 0) return;
++        picker.kind = FlipPickerKind::ItemActions;
++        picker.startActive = true;
++        snprintf(picker.title, sizeof(picker.title), "%s", itemGetName(item));
++
++        int count;
++        const auto* menu = inventoryContextActions(key, INVENTORY_WINDOW_TYPE_NORMAL, item, slot, owner, count);
++        auto allows = [&](GameMouseActionMenuItem action) {
++            return std::find(menu, menu + count, action) != menu + count;
++        };
++        ItemType type = itemGetType(item);
++        if (slot) add(InventoryAction::Unequip, "Unequip");
++        if (allows(GAME_MOUSE_ACTION_MENU_ITEM_USE)) {
++            if (type == ITEM_TYPE_CONTAINER) add(InventoryAction::Open, "Open");
++            else if (type == ITEM_TYPE_DRUG || type == ITEM_TYPE_MISC || type == ITEM_TYPE_WEAPON) add(InventoryAction::Use, "Use");
++        }
++        if (!slot) {
++            if (type == ITEM_TYPE_ARMOR) {
++                add(InventoryAction::Equip, "Equip");
++            } else if (type == ITEM_TYPE_AMMO) {
++                bool replace;
++                if (inventoryCanReload(gInventoryLeftHandItem, item, replace)
++                    || inventoryCanReload(gInventoryRightHandItem, item, replace)) {
++                    add(InventoryAction::Reload, "Reload");
++                }
++            } else {
++                // Match Ctrl-click's empty-hand preference. Always leave
++                // the other hand reachable without a drag.
++                const bool rightFirst = gInventoryLeftHandItem && !gInventoryRightHandItem;
++                if (!rightFirst) add(InventoryAction::Hand1, "Equip Hand 1");
++                add(InventoryAction::Hand2, "Equip Hand 2");
++                if (rightFirst) add(InventoryAction::Hand1, "Equip Hand 1");
++            }
++        }
++        if (allows(GAME_MOUSE_ACTION_MENU_ITEM_UNLOAD)) add(InventoryAction::Unload, "Unload");
++        add(InventoryAction::Examine, "Examine");
++        if (allows(GAME_MOUSE_ACTION_MENU_ITEM_DROP)) add(InventoryAction::Drop, "Drop");
++        picker.rows = picker.count;
+     }
+ 
+-    _display_inventory(_stack_offset[_curr_stack], -1, inventoryWindowType);
+-
+-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
+-        barterDisplayTables(gInventoryBarterBackgroundWindow, gPlayerTableObj, gBartererTableObj, -1);
++    InventoryAction choose(SDL_Rect anchor)
++    {
++        picker.window = anchor;
++        flipPickerOpen(picker);
++        int choice = kFlipPickNone;
++        while (choice == kFlipPickNone && _game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE) {
++            int key = inputGetInput();
++            if (key == KEY_ESCAPE || !flipPadActive()) break;
++            choice = flipPickerTake();
++            scheduler.finishUpdate();
++        }
++        flipPickerClose();
++        return choice >= 0 && choice < picker.count ? actions[choice] : InventoryAction::None;
+     }
+ 
+-    _adjust_fid();
++    const char* quickLabel() const
++    {
++        if (actions[0] == InventoryAction::Examine) return "";
++        if (actions[0] == InventoryAction::Hand1 || actions[0] == InventoryAction::Hand2) return "Equip";
++        return picker.name[0];
++    }
++};
++
++static void inventoryFormatItem(FlipNavState& state, Object* item, int count)
++{
++    char stack[16] = "";
++    char ammo[32] = "";
++    int quantity = inventoryDisplayQuantity(item, count, false);
++    if (quantity > 0) snprintf(stack, sizeof(stack), " x%d", quantity);
++    if (itemGetType(item) == ITEM_TYPE_WEAPON && ammoGetCapacity(item) > 0) {
++        snprintf(ammo, sizeof(ammo), " (%d/%d)", ammoGetQuantity(item), ammoGetCapacity(item));
++    }
++    snprintf(state.itemText, sizeof(state.itemText), "%.32s%s%s  %d lbs  $%d",
++        itemGetName(item), stack, ammo, itemGetWeight(item), itemGetCost(item));
++}
++
++void InventoryNav::publish(const char* description)
++{
++    FlipNavState s;
++    s.kind = kind;
++    s.active = true;
++    s.focusRect = rect(false);
++    s.paneRect = rect(true);
++    s.showPages = !equipped();
++    int button = key();
++    bool leave = button == 2500;
++    Object* item = nullptr;
++    int count = button < 0 || leave ? 0 : _inven_from_button(button, &item, nullptr, nullptr);
++    if (item) {
++        inventoryFormatItem(s, item, count);
++        strcpy(s.l1Label, "Examine");
++    } else {
++        strcpy(s.itemText, leave ? "Leave bag" : "(empty)");
++    }
++    if (description && *description) snprintf(s.itemText, sizeof(s.itemText), "%s", description);
++    const bool inBag = loot() && pane == 1 ? _target_curr_stack > 0 : _curr_stack > 0;
++    strcpy(s.bLabel, trade() ? "Talk" : inBag ? "Leave bag" : "Close");
++    if (kind != FlipNavKind::UseItemOn) strcpy(s.lrLabel, normal() ? "Slot" : "Pane");
++
++    if (trade()) {
++        static const char* titles[] = { "YOUR PACK", "YOUR OFFER", "THEIR OFFER", "MERCHANT" };
++        strcpy(s.title, titles[pane]);
++        if (item) {
++            strcpy(s.aLabel, "Move");
++            const int caps = ProtoId(item) == ItemProtoTypeId::Money && !gGameDialogSpeakerIsPartyMember ? count : 0;
++            strcpy(s.xLabel, assist::barterQuickLabel(pane, inventoryNavOffer, inventoryNavRequest, caps));
++        }
++        if (gPlayerTableInventory->length || gBartererTableInventory->length) strcpy(s.yLabel, "Offer");
++        s.warnTone = !gGameDialogSpeakerIsPartyMember && inventoryNavOffer < inventoryNavRequest;
++        snprintf(s.subText, sizeof(s.subText), gGameDialogSpeakerIsPartyMember ? "YOU %d lbs  |  THEM %d lbs" : "YOU $%d  |  THEM $%d",
++            inventoryNavOffer, inventoryNavRequest);
++    } else {
++        int weight = objectGetInventoryWeight(_stack[0]);
++        int capacity = critterGetStat(_stack[0], STAT_CARRY_WEIGHT);
++        if (loot()) {
++            s.warnTone = _gIsSteal;
++            snprintf(s.title, sizeof(s.title), "%s: %s", _gIsSteal ? "STEAL" : "LOOT", pane ? "TARGET" : "YOUR PACK");
++            snprintf(s.subText, sizeof(s.subText), "YOU %d/%d lbs | TARGET %d lbs", weight, capacity,
++                objectGetInventoryWeight(_target_stack[0]) + partyRightEquippedWeight);
++            if (item) {
++                strcpy(s.aLabel, "Move");
++                strcpy(s.xLabel, "All");
++            }
++            if (!_gIsSteal) strcpy(s.yLabel, "Take all");
++        } else {
++            snprintf(s.subText, sizeof(s.subText), "Carry %d/%d lbs", weight, capacity);
++            if (normal()) {
++                static const char* slots[] = { "ARMOR", "HAND 1", "HAND 2", "BAG" };
++                strcpy(s.title, equipped() ? slots[selected[1]] : inBag ? "BAG" : "YOUR PACK");
++                if (leave) {
++                    strcpy(s.aLabel, "Leave bag");
++                    strcpy(s.yLabel, "Leave bag");
++                } else if (item) {
++                    strcpy(s.aLabel, "Actions");
++                    const ItemActions menu(button);
++                    snprintf(s.yLabel, sizeof(s.yLabel), "%s", menu.quickLabel());
++                }
++            } else {
++                strcpy(s.title, "USE ITEM ON");
++                if (item) {
++                    strcpy(s.aLabel, itemGetType(item) == ITEM_TYPE_CONTAINER ? "Open" : "Use");
++                    strcpy(s.yLabel, s.aLabel);
++                }
++            }
++        }
++    }
++    flipNavSetState(s);
++}
++
++// Examine can emit several messages (description, then ammo or stats).
++// Keep the description first in the banner and forward every native message.
++static char inventoryExamineText[96];
++static void inventoryNavExamine(const char* message)
++{
++    if (message == nullptr || !*message) return;
++    const size_t used = strlen(inventoryExamineText);
++    snprintf(inventoryExamineText + used, sizeof(inventoryExamineText) - used, "%s%s", used ? " " : "", message);
++    for (char* p = inventoryExamineText + used; *p; ++p) {
++        if (*p == '\n' || *p == '\r' || *p == '\t') *p = ' ';
++    }
++    gInventoryPrintItemDescriptionHandler(message);
++}
++
++void InventoryNav::examine()
++{
++    int button = key();
++    Object* item;
++    if (button < 0 || button == 2500 || !_inven_from_button(button, &item, nullptr, nullptr)) return;
++    if (normal()) {
++        inventoryExamineItem(_stack[0], item);
++        refresh();
++    } else {
++        inventoryExamineText[0] = '\0';
++        objectExamineFunc(_stack[0], item, inventoryNavExamine);
++        if (clamp()) redraw();
++        publish(inventoryExamineText);
++    }
++    windowRefresh(gInventoryWindow);
++}
++
++void InventoryNav::normalAction(FlipNavCmd cmd, int& keyCode)
++{
++    if (cmd == FlipNavCmd::Examine) {
++        examine();
++        return;
++    }
++    int button = key();
++    if (cmd == FlipNavCmd::Cancel || button == 2500) {
++        if (!_curr_stack) {
++            keyCode = KEY_ESCAPE;
++            return;
++        }
++        _container_exit(2500, window);
++        pane = 0;
++        selected[0] = _stack_offset[_curr_stack];
++    } else {
++        Object* before;
++        if (button < 0 || !_inven_from_button(button, &before, nullptr, nullptr)) return;
++        ItemActions menu(button);
++        InventoryAction action = cmd == FlipNavCmd::Secondary ? menu.actions[0] : menu.choose(rect(false));
++        // The picker ran the game loop. Never apply an old choice to a
++        // replacement item (or a verb that is no longer available).
++        clamp();
++        Object* current;
++        if (button != key() || !_inven_from_button(button, &current, nullptr, nullptr) || current != before) {
++            refresh(true);
++            return;
++        }
++        const ItemActions live(button);
++        const auto* end = live.actions + live.picker.count;
++        if (std::find(live.actions, end, action) == end) {
++            refresh();
++            return;
++        }
++        switch (action) {
++        case InventoryAction::Examine:
++            examine();
++            return;
++        case InventoryAction::Equip:
++        case InventoryAction::Hand1:
++        case InventoryAction::Hand2:
++        case InventoryAction::Reload:
++        case InventoryAction::Unequip:
++            _inven_pickup(button, _stack_offset[_curr_stack], action);
++            break;
++        case InventoryAction::Open:
++            _container_enter(button, window);
++            selected[0] = 0;
++            break;
++        case InventoryAction::Use:
++        case InventoryAction::Unload:
++        case InventoryAction::Drop:
++            inventoryRunContextAction(button, window, action == InventoryAction::Use ? GAME_MOUSE_ACTION_MENU_ITEM_USE
++                    : action == InventoryAction::Unload ? GAME_MOUSE_ACTION_MENU_ITEM_UNLOAD : GAME_MOUSE_ACTION_MENU_ITEM_DROP);
++            _adjust_fid();
++            break;
++        default:
++            return;
++        }
++    }
++    _inven_update_lighting(interfaceGetCurrentHand() == HAND_LEFT ? gInventoryLeftHandItem : gInventoryRightHandItem);
++    inventoryRenderSummary();
++    _display_body(FrmId::Empty(), window);
++    refresh(true);
+ }
+ 
+ // 0x473904
+@@ -5070,6 +5579,7 @@ int inventoryOpenLooting(Object* looter, Object* target)
+     bool isCaughtStealing = false;
+     int stealingXp = 0;
+     int stealingXpBonus = 10;
++    InventoryNav focus(INVENTORY_WINDOW_TYPE_LOOT);
+     for (;;) {
+         if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+             break;
+@@ -5081,6 +5591,19 @@ int inventoryOpenLooting(Object* looter, Object* target)
+ 
+         int keyCode = inputGetInput();
+         MouseButtonEvent mouseEvent = mouseGetEvent();
++        FlipNavCmd cmd = focus.take(keyCode, mouseEvent);
++        FlipNavPollGuard dispatch(focus.idle(cmd, keyCode, mouseEvent));
++        bool padMove = cmd == FlipNavCmd::Primary || cmd == FlipNavCmd::Quick;
++        if (padMove) keyCode = focus.key();
++        if (cmd == FlipNavCmd::Secondary && inventoryFlipCanTakeAll()) keyCode = 2502;
++        if (cmd == FlipNavCmd::Examine) focus.examine();
++        if (cmd == FlipNavCmd::Cancel) {
++            // Out of the bag that has the focus. Without a focus, B closes.
++            const bool focused = flipNavActive();
++            if (focused && focus.pane == 0 && _curr_stack) keyCode = 2500;
++            else if (focused && focus.pane == 1 && _target_curr_stack) keyCode = 2501;
++            else keyCode = KEY_ESCAPE;
++        }
+         InventoryScrollerDisplayContext inventoryScrollerContext { INVENTORY_WINDOW_TYPE_LOOT, nullptr };
+         InventoryScrollerDisplayContext targetScrollerContext { INVENTORY_WINDOW_TYPE_LOOT, _target_pud };
+         InventoryScroller lootInventoryScroller {
+@@ -5124,7 +5647,9 @@ int inventoryOpenLooting(Object* looter, Object* target)
+             break;
+         }
+ 
+-        bool takeAllShortcut = keyCode == KEY_LOWERCASE_A || keyCode == KEY_UPPERCASE_A;
++        // Flip: Y sends Return here, which the loot screen otherwise ignores.
++        bool takeAllShortcut = keyCode == KEY_LOWERCASE_A || keyCode == KEY_UPPERCASE_A
++            || (keyCode == KEY_RETURN && flipPadActive());
+         if (keyCode == 2502 || takeAllShortcut) {
+             if (!_gIsSteal) {
+                 if (takeAllShortcut) {
+@@ -5138,6 +5663,7 @@ int inventoryOpenLooting(Object* looter, Object* target)
+                     itemMoveAll(target, recipient);
+                     // Take All moves even the bag the target pane was inside.
+                     resetTargetStack(target);
++                    focus.clamp(!flipNavActive());
+                     refreshAfterTargetChange();
+                 } else {
+                     // Sorry, you cannot carry that much.
+@@ -5197,10 +5723,10 @@ int inventoryOpenLooting(Object* looter, Object* target)
+                 } else {
+                     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
+                 }
+-            } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
++            } else if (padMove || (mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
+                 bool planting = keyCode >= 1000 && keyCode < 1000 + gInventorySlotsCount;
+                 if (planting || (keyCode >= 2000 && keyCode < 2000 + gInventorySlotsCount)) {
+-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
++                    if (!padMove && gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
+                     } else {
+                         Object* item;
+@@ -5212,8 +5738,9 @@ int inventoryOpenLooting(Object* looter, Object* target)
+ 
+                             int slotIndex = keyCode - (planting ? 1000 : 2000);
+                             int stealXpOverride = -1;
++                            bool immediate = padMove ? cmd == FlipNavCmd::Quick : _ctrl_pressed();
+                             InventoryMoveResult rc = _move_inventory(item, slotIndex, _target_stack[_target_curr_stack],
+-                                planting, &stealXpOverride);
++                                planting, &stealXpOverride, immediate, padMove);
+                             if (rc == INVENTORY_MOVE_RESULT_CAUGHT_STEALING) {
+                                 isCaughtStealing = true;
+                             } else if (rc == INVENTORY_MOVE_RESULT_SUCCESS && _gIsSteal
+@@ -5242,8 +5769,10 @@ int inventoryOpenLooting(Object* looter, Object* target)
+             break;
+         }
+ 
+-        scheduler.finishUpdate();
++        if (padMove || cmd == FlipNavCmd::Secondary || cmd == FlipNavCmd::Cancel) focus.refresh();
++        focus.finishUpdate();
+     }
++    flipNavClose();
+ 
+     if (critterCount != 0) {
+         objectListFree(critters);
+@@ -5319,7 +5848,7 @@ int inventoryOpenStealing(Object* thief, Object* target)
+ 
+ // 0x474708
+ // note: this is looting and stealing, not the inventory screen
+-static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr)
++static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr, bool immediate, bool padMove)
+ {
+     assert(stealXpOverridePtr != nullptr);
+     *stealXpOverridePtr = -1;
+@@ -5372,8 +5901,9 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+         windowRefreshRect(gInventoryWindow, &rect);
+     }
+ 
+-    bool immediate = _ctrl_pressed();
+-    _drag_item_loop(item, immediate);
++    // Direct pad transfers skip pointer drop targets, not quantity
++    // selection. Only the quick command also skips the counter.
++    _drag_item_loop(item, immediate || padMove);
+ 
+     // The current bags are transfer endpoints, never the actors in a steal.
+     Object* thief = _stack[0];
+@@ -5382,9 +5912,9 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+     InventoryMoveResult result = INVENTORY_MOVE_RESULT_FAILED;
+ 
+     if (isPlanting) {
+-        if (!immediate && tryEquipPartyItem(item, true)) {
++        if (!padMove && !immediate && tryEquipPartyItem(item, true)) {
+             result = INVENTORY_MOVE_RESULT_SUCCESS;
+-        } else if (immediate || inventoryLootMouseHitTestScroller(true)) {
++        } else if (padMove || immediate || inventoryLootMouseHitTestScroller(true)) {
+             int quantityToMove = quantity;
+             if (quantity > 1 && !immediate) {
+                 quantityToMove = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity);
+@@ -5411,11 +5941,11 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+             }
+         }
+     } else {
+-        if (!immediate && tryReloadPartyWeapon(item, quantity, slotIndex)) {
++        if (!padMove && !immediate && tryReloadPartyWeapon(item, quantity, slotIndex)) {
+             result = INVENTORY_MOVE_RESULT_SUCCESS;
+-        } else if (!immediate && tryEquipPartyItem(item, false)) {
++        } else if (!padMove && !immediate && tryEquipPartyItem(item, false)) {
+             result = INVENTORY_MOVE_RESULT_SUCCESS;
+-        } else if (immediate || inventoryLootMouseHitTestScroller(false)) {
++        } else if (padMove || immediate || inventoryLootMouseHitTestScroller(false)) {
+             int quantityToMove = quantity;
+             if (quantity > 1 && !immediate) {
+                 quantityToMove = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity);
+@@ -5603,11 +6133,9 @@ static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer
+     if (ProtoId(item) == ItemProtoTypeId::Money && !gGameDialogSpeakerIsPartyMember) {
+         // Calculate change money automatically
+         auto [totalCostNpc, totalCostPlayer] = barterComputeTablesValue(_stack[0], _target_stack[0]);
+-        // Actor's balance: negative - the actor must add money to balance the tables and vice versa
+-        int balance = fromPlayer ? totalCostPlayer - totalCostNpc : totalCostNpc - totalCostPlayer;
+-
+-        if ((balance < 0 && fromInventory) || (balance > 0 && !fromInventory)) {
+-            suggestedValue = std::min(std::abs(balance), maxQuantity);
++        const int change = assist::barterChange(totalCostPlayer, totalCostNpc, fromPlayer, fromInventory);
++        if (change > 0) {
++            suggestedValue = std::min(change, maxQuantity);
+             if (immediate) {
+                 return suggestedValue;
+             }
+@@ -5654,7 +6182,7 @@ static void _drag_item_loop(Object* item, bool immediate)
+ }
+ 
+ // 0x474DAC barter_move_inventory
+-static void barterMoveToTable(Object* item, int quantity, int slotIndex, int indexOffset, Object* npc, Object* sourceTable, bool fromDude)
++static void barterMoveToTable(Object* item, int quantity, int slotIndex, int indexOffset, Object* npc, Object* sourceTable, bool fromDude, bool immediate, bool padMove)
+ {
+     Rect rect;
+     if (fromDude) {
+@@ -5683,11 +6211,10 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
+         windowRefreshRect(gInventoryWindow, &rect);
+     }
+ 
+-    bool immediate = _ctrl_pressed();
+-    _drag_item_loop(item, immediate);
++    _drag_item_loop(item, immediate || padMove);
+ 
+     if (fromDude) {
+-        if (immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_X, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_Y)) {
++        if (padMove || immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_X, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_INNER_LEFT_SCROLLER_TRACKING_Y)) {
+             int quantityToMove = barterGetMovedQuantity(item, quantity, true, true, immediate);
+             if (quantityToMove != -1) {
+                 if (itemMoveForce(_inven_dude, sourceTable, item, quantityToMove) == -1) {
+@@ -5696,7 +6223,7 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
+             }
+         }
+     } else {
+-        if (immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_X, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_Y)) {
++        if (padMove || immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_X, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_INNER_RIGHT_SCROLLER_TRACKING_Y)) {
+             int quantityToMove = barterGetMovedQuantity(item, quantity, false, true, immediate);
+             if (quantityToMove != -1) {
+                 if (itemMoveForce(npc, sourceTable, item, quantityToMove) == -1) {
+@@ -5710,7 +6237,7 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
+ }
+ 
+ // 0x475070 barter_move_from_table_inventory
+-static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Object* npc, Object* sourceTable, bool fromDude)
++static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Object* npc, Object* sourceTable, bool fromDude, bool immediate, bool padMove)
+ {
+     if (inventoryWouldCycle(item, fromDude ? _inven_dude : npc)) return;
+ 
+@@ -5741,11 +6268,10 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
+         windowRefreshRect(gInventoryWindow, &rect);
+     }
+ 
+-    bool immediate = _ctrl_pressed();
+-    _drag_item_loop(item, immediate);
++    _drag_item_loop(item, immediate || padMove);
+ 
+     if (fromDude) {
+-        if (immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_X, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_Y)) {
++        if (padMove || immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_X, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_LEFT_SCROLLER_TRACKING_Y)) {
+             int quantityToMove = barterGetMovedQuantity(item, quantity, true, false, immediate);
+             if (quantityToMove != -1) {
+                 if (itemMoveForce(sourceTable, _inven_dude, item, quantityToMove) == -1) {
+@@ -5754,7 +6280,7 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
+             }
+         }
+     } else {
+-        if (immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_X, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_Y)) {
++        if (padMove || immediate || mouseHitTestInWindow(gInventoryWindow, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_X, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_Y, INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_MAX_X, INVENTORY_SLOT_HEIGHT * gInventorySlotsCount + INVENTORY_TRADE_RIGHT_SCROLLER_TRACKING_Y)) {
+             int quantityToMove = barterGetMovedQuantity(item, quantity, false, false, immediate);
+             if (quantityToMove != -1) {
+                 if (itemMoveForce(sourceTable, npc, item, quantityToMove) == -1) {
+@@ -5783,6 +6309,8 @@ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable,
+     auto [requestValue, offerValue] = gGameDialogSpeakerIsPartyMember
+         ? barterComputeTablesWeight(_stack[0], _target_stack[0])
+         : barterComputeTablesValue(_stack[0], _target_stack[0]);
++    inventoryNavRequest = requestValue;
++    inventoryNavOffer = offerValue;
+ 
+     if (leftTable != nullptr) {
+         inventoryUpdateScrollButtons(playerTableScrollUpButton, playerTableScrollDownButton,
+@@ -5960,6 +6488,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
+         assert(false && "Should be unreachable");
+     }
+ 
++    InventoryNav focus(INVENTORY_WINDOW_TYPE_TRADE);
+     int keyCode = -1;
+     for (;;) {
+         if (keyCode == KEY_ESCAPE || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+@@ -5969,6 +6498,13 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
+         keyCode = inputGetInput();
+         MouseButtonEvent mouseEvent = mouseGetEvent();
+         barterClampTableOffsets();
++        FlipNavCmd cmd = focus.take(keyCode, mouseEvent);
++        FlipNavPollGuard dispatch(focus.idle(cmd, keyCode, mouseEvent));
++        bool padMove = cmd == FlipNavCmd::Primary || cmd == FlipNavCmd::Quick;
++        if (padMove) keyCode = focus.key();
++        if (cmd == FlipNavCmd::Cancel) keyCode = KEY_LOWERCASE_T;
++        if (cmd == FlipNavCmd::Secondary) keyCode = KEY_LOWERCASE_M;
++        if (cmd == FlipNavCmd::Examine) focus.examine();
+         InventoryScrollerDisplayContext inventoryScrollerContext { INVENTORY_WINDOW_TYPE_TRADE, nullptr };
+         InventoryScrollerDisplayContext targetScrollerContext { INVENTORY_WINDOW_TYPE_TRADE, _target_pud };
+         InventoryScrollerBarterContext barterScrollerContext { win, playerTable, bartererTable };
+@@ -6094,85 +6630,41 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
+                 } else {
+                     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
+                 }
+-            } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
+-                if (keyCode >= 1000 && keyCode <= 1000 + gInventorySlotsCount) {
+-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
++            } else if (padMove || (mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
++                // The four lists share the same reverse-slot resolver. Keep
++                // the player's and the merchant's offer tables distinct.
++                int base = keyCode >= 2400 ? 2400 : keyCode >= 2300 ? 2300 : keyCode >= 2000 ? 2000 : 1000;
++                int slot = keyCode - base;
++                if (slot >= 0 && slot < gInventorySlotsCount) {
++                    bool fromDude = base == 1000 || base == 2300;
++                    Object* table = fromDude ? playerTable : bartererTable;
++                    if (!padMove && gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
+-                        barterDisplayTables(win, playerTable, nullptr, -1);
+                     } else {
+-                        // player inventory
+-                        int slotIndex = keyCode - 1000;
+-                        if (slotIndex + _stack_offset[_curr_stack] < _pud->length) {
+-                            int offset = _stack_offset[_curr_stack];
+-                            InventoryItem* inventoryItem = &(_pud->items[_pud->length - (slotIndex + offset + 1)]);
+-                            barterMoveToTable(inventoryItem->item, inventoryItem->quantity, slotIndex, offset, barterer, playerTable, true);
++                        Object* item;
++                        int quantity = _inven_from_button(keyCode, &item, nullptr, nullptr);
++                        if (quantity > 0) {
++                            bool immediate = padMove ? cmd == FlipNavCmd::Quick : _ctrl_pressed();
++                            if (base < 2300) {
++                                int offset = fromDude ? _stack_offset[_curr_stack] : _target_stack_offset[_target_curr_stack];
++                                barterMoveToTable(item, quantity, slot, offset, barterer, table, fromDude, immediate, padMove);
++                            } else {
++                                barterMoveFromTable(item, quantity, slot, barterer, table, fromDude, immediate, padMove);
++                            }
+                             _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_TRADE);
+                             _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_TRADE);
+-                            barterDisplayTables(win, playerTable, nullptr, -1);
+                         }
+                     }
+-
+-                    keyCode = -1;
+-                } else if (keyCode >= 2000 && keyCode <= 2000 + gInventorySlotsCount) {
+-                    // merchant inventory
+-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
+-                        barterDisplayTables(win, nullptr, bartererTable, -1);
+-                    } else {
+-                        int slotIndex = keyCode - 2000;
+-                        if (slotIndex + _target_stack_offset[_target_curr_stack] < _target_pud->length) {
+-                            int stackOffset = _target_stack_offset[_target_curr_stack];
+-                            InventoryItem* inventoryItem = &(_target_pud->items[_target_pud->length - (slotIndex + stackOffset + 1)]);
+-                            barterMoveToTable(inventoryItem->item, inventoryItem->quantity, slotIndex, stackOffset, barterer, bartererTable, false);
+-                            _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_TRADE);
+-                            _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_TRADE);
+-                            barterDisplayTables(win, nullptr, bartererTable, -1);
+-                        }
+-                    }
+-
+-                    keyCode = -1;
+-                } else if (keyCode >= 2300 && keyCode <= 2300 + gInventorySlotsCount) {
+-                    // player table (offer)
+-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
+-                        barterDisplayTables(win, playerTable, nullptr, -1);
+-                    } else {
+-                        int slotIndex = keyCode - 2300;
+-                        int tableIndex = slotIndex + gPlayerTableOffset;
+-                        InventoryItem* inventoryItem = inventoryGetReversedSlot(gPlayerTableInventory, tableIndex);
+-                        if (inventoryItem != nullptr) {
+-                            barterMoveFromTable(inventoryItem->item, inventoryItem->quantity, slotIndex, barterer, playerTable, true);
+-                            _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_TRADE);
+-                            _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_TRADE);
+-                            barterDisplayTables(win, playerTable, nullptr, -1);
+-                        }
+-                    }
+-
+-                    keyCode = -1;
+-                } else if (keyCode >= 2400 && keyCode <= 2400 + gInventorySlotsCount) {
+-                    // merchant table (offer)
+-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_TRADE);
+-                        barterDisplayTables(win, nullptr, bartererTable, -1);
+-                    } else {
+-                        int slotIndex = keyCode - 2400;
+-                        int tableIndex = slotIndex + gBartererTableOffset;
+-                        InventoryItem* inventoryItem = inventoryGetReversedSlot(gBartererTableInventory, tableIndex);
+-                        if (inventoryItem != nullptr) {
+-                            barterMoveFromTable(inventoryItem->item, inventoryItem->quantity, slotIndex, barterer, bartererTable, false);
+-                            _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_TRADE);
+-                            _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_TRADE);
+-                            barterDisplayTables(win, nullptr, bartererTable, -1);
+-                        }
+-                    }
+-
++                    barterDisplayTables(win, fromDude ? table : nullptr, fromDude ? nullptr : table, -1);
+                     keyCode = -1;
+                 }
+             }
+         }
+ 
+-        scheduler.finishUpdate();
++        if (padMove || cmd == FlipNavCmd::Secondary) focus.refresh();
++        focus.finishUpdate();
+     }
++    flipNavClose();
+ 
+     itemMoveAll(hiddenBox, barterer);
+     objectDestroy(hiddenBox, nullptr);
+@@ -6318,36 +6810,22 @@ static void inventoryUnloadWeaponToOwner(Object* owner, Object* weapon)
+     }
+ }
+ 
++static bool inventoryCanReload(Object* weapon, Object* ammo, bool& replaceAmmo)
++{
++    replaceAmmo = false;
++    if (!weapon || itemGetType(weapon) != ITEM_TYPE_WEAPON || itemGetType(ammo) != ITEM_TYPE_AMMO
++        || ProtoId(weapon) == ItemProtoTypeId::SolarScorcher) return false;
++    if (weaponCanBeReloadedWith(weapon, ammo)) return ammoGetQuantity(weapon) < ammoGetCapacity(weapon);
++    replaceAmmo = settings.qol.fast_ammo_load && weaponCanBeUnloaded(weapon)
++        && weaponCanBeReloadedWithReplacingAmmo(weapon, ammo);
++    return replaceAmmo;
++}
++
+ // 0x47650C drop ammo into weapon
+ static InventoryAmmoMoveResult _drop_ammo_into_weapon(Object* owner, Object* weapon, Object* ammo, Object** ammoItemSlot, int quantity, int keyCode)
+ {
+-    if (owner == nullptr) {
+-        return INVENTORY_AMMO_MOVE_RESULT_FAILED;
+-    }
+-
+-    if (itemGetType(weapon) != ITEM_TYPE_WEAPON) {
+-        return INVENTORY_AMMO_MOVE_RESULT_FAILED;
+-    }
+-
+-    if (itemGetType(ammo) != ITEM_TYPE_AMMO) {
+-        return INVENTORY_AMMO_MOVE_RESULT_FAILED;
+-    }
+-
+-    if (ProtoId(weapon) == ItemProtoTypeId::SolarScorcher) {
+-        return INVENTORY_AMMO_MOVE_RESULT_FAILED;
+-    }
+-
+-    bool replaceAmmo = false;
+-    if (!weaponCanBeReloadedWith(weapon, ammo)) {
+-        if (!settings.qol.fast_ammo_load
+-            || !weaponCanBeUnloaded(weapon)
+-            || !weaponCanBeReloadedWithReplacingAmmo(weapon, ammo)) {
+-            return INVENTORY_AMMO_MOVE_RESULT_FAILED;
+-        }
+-        replaceAmmo = true;
+-    }
+-
+-    if (!replaceAmmo && ammoGetQuantity(weapon) >= ammoGetCapacity(weapon)) {
++    bool replaceAmmo;
++    if (owner == nullptr || !inventoryCanReload(weapon, ammo, replaceAmmo)) {
+         return INVENTORY_AMMO_MOVE_RESULT_FAILED;
+     }
+ 
+@@ -6960,4 +7438,10 @@ int inventoryUnwieldSlot(Object* critter, InvenSlot slot)
+     return 0;
+ }
+ 
++bool inventoryFlipCanTakeAll()
++{
++    return flipPadActive() && GameMode::isInGameMode(GameMode::kLoot)
++        && !GameMode::isInGameMode(GameMode::kCounter | GameMode::kBarter) && !_gIsSteal;
++}
++
+ } // namespace fallout

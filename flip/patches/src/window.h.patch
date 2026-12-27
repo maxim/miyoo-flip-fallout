@@ -1,0 +1,21 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-22
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/window.h b/src/window.h
+index 8aff1d480cd46199dc47d2cf79782355726d7801..a35f951f6553c83fad2177d3573eabd4b50c8803 100644
+--- a/src/window.h
++++ b/src/window.h
+@@ -64,6 +64,12 @@ void _setButtonGFX(int width, int height, unsigned char* normal);
+ bool scriptWindowHide();
+ bool scriptWindowShow();
+ bool scriptWindowHideNamed(const char* name);
++// The window with this name while it's on screen, or -1.
++int scriptWindowFindVisible(const char* name);
++// Whether that window has a button which a running script still handles.
++bool scriptWindowHasButton(const char* windowName, const char* buttonName);
++// Runs what the script does when the button is clicked.
++void scriptWindowClickButton(const char* windowName, const char* buttonName);
+ int scriptWindowWidth();
+ int scriptWindowHeight();
+ bool scriptWindowDraw();

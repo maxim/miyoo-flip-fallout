@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:25:39 -0500
+Subject: [PATCH] Check where the car ran out of fuel
+
+Running out of fuel with the mouse over a town could put the car
+there even when the party was out in the wilderness. Look up the
+area at the party's position instead of the cursor's.
+
+diff --git a/src/worldmap.cc b/src/worldmap.cc
+index 43f3e248884838c5c42482bdbb5c75086c519d62..9c58face8d7328ee8e7c4b43a9a25dae58bd3859 100644
+--- a/src/worldmap.cc
++++ b/src/worldmap.cc
+@@ -3641,7 +3641,8 @@ static int wmWorldMapFunc(int a1)
+                     wmGenData.walkDestinationY = 0;
+                     wmGenData.isWalking = false;
+ 
+-                    wmMatchWorldPosToArea(worldX, worldY, &(wmGenData.currentAreaId));
++                    // CE looked under the pointer here, not under the party.
++                    wmMatchWorldPosToArea(wmGenData.worldPosX, wmGenData.worldPosY, &(wmGenData.currentAreaId));
+ 
+                     wmGenData.isInCar = false;
+ 

@@ -1,0 +1,16 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/animation.h b/src/animation.h
+index b53888334e6ea5d9f847d3d186a511465232d84d..0e0622370292cd2c5c389473c3a17bbd1b003e50 100644
+--- a/src/animation.h
++++ b/src/animation.h
+@@ -80,6 +80,7 @@ int animationFindExactPathAvoidingExitGrids(Object* object, int tile, unsigned c
+ int _make_straight_path(Object* object, int from, int to, StraightPathNode* straightPathNodeList, Object** obstaclePtr, int a6);
+ int _make_straight_path_func(Object* object, int from, int to, StraightPathNode* straightPathNodeList, Object** obstaclePtr, int a6, PathBuilderCallback* callback);
+ void _object_animate();
++void flipBeginWalk();
+ int dudeMoveGetReservedActionPoints();
+ int dudeMoveGetReservedStepLimit(int actionPoints);
+ int dudeMoveGetLandingTile(int tile, int actionPoints, int* stepsPtr, int* actionPointsSpentPtr);

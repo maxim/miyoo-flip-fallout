@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:25:58 -0500
+Subject: [PATCH] Let the world map scroll to the last town
+
+The town list stopped when the background ran out, even if more
+destinations were known. This left the last towns out of reach in
+Restoration Project Updated.
+
+Scroll by whole rows until the last label is fully visible. Reuse
+the last rows of the background for longer lists so the labels
+stay aligned with their buttons.
+
+diff --git a/src/worldmap.cc b/src/worldmap.cc
+index 9c58face8d7328ee8e7c4b43a9a25dae58bd3859..f64911aee49b846df3861b550d232c9abd200702 100644
+--- a/src/worldmap.cc
++++ b/src/worldmap.cc
+@@ -5100,11 +5100,27 @@ static int wmQuickDestinationRow(int keyCode)
+     return -1;
+ }
+ 
++// The last visible slot is cut off.
++static int wmTabsWholeRows()
++{
++    return worldmapLayout.visibleSlots() - 1;
++}
++
++// The list can be longer than the artwork, for example in RPU.
+ static int wmTabsScrollLimit()
++{
++    return std::max(0, wmLabelCount - wmTabsWholeRows()) * WM_TOWN_LIST_SLOT_HEIGHT;
++}
++
++// Every row of WMTABS looks the same, so past its end repeat the last ones.
++static int wmTabsArtworkOffset()
+ {
+     // Preserve space for the skipped first tab and trailing artwork in WMTABS.
+     constexpr int tabsArtworkPadding = 41;
+-    return std::max(0, wmGenData.tabsBackgroundFrmImage.getHeight() - (WM_TOWN_LIST_SLOT_HEIGHT * worldmapLayout.visibleSlots() + tabsArtworkPadding));
++    const int limit = std::max(0, wmGenData.tabsBackgroundFrmImage.getHeight() - (WM_TOWN_LIST_SLOT_HEIGHT * worldmapLayout.visibleSlots() + tabsArtworkPadding));
++    const int beyond = std::max(0, wmGenData.tabsOffsetY - limit);
++    const int rows = (beyond + WM_TOWN_LIST_SLOT_HEIGHT - 1) / WM_TOWN_LIST_SLOT_HEIGHT;
++    return std::max(0, wmGenData.tabsOffsetY - rows * WM_TOWN_LIST_SLOT_HEIGHT);
+ }
+ 
+ // 0x4C219C wmInterfaceScrollTabsStart
+@@ -7383,7 +7399,7 @@ static int wmRefreshTabs()
+ {
+     Buffer2D dest(wmBkWinBuf, worldmapLayout.width(), worldmapLayout.height());
+     ConstBuffer2D tabs = wmGenData.tabsBackgroundFrmImage.getBuffer();
+-    blitBuffer2DScaledTrans(tabs, 9, WM_TOWN_LIST_SLOT_HEIGHT + wmGenData.tabsOffsetY,
++    blitBuffer2DScaledTrans(tabs, 9, WM_TOWN_LIST_SLOT_HEIGHT + wmTabsArtworkOffset(),
+         WM_TOWN_LIST_WIDTH, worldmapLayout.listHeight(), dest,
+         worldmapLayout.listX(), WM_TOWN_LIST_Y, WM_TOWN_LIST_WIDTH, worldmapLayout.listHeight());
+ 

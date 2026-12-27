@@ -1,0 +1,22 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-21
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/dinput.cc b/src/dinput.cc
+index 99d18c61a69873e0f6f4e1ce57de5f41efbc5eb7..a1953e304f1db5644cc8a674b9c01b85f9b11a44 100644
+--- a/src/dinput.cc
++++ b/src/dinput.cc
+@@ -1,4 +1,5 @@
+ #include "dinput.h"
++#include "flip_pad.h"
+ 
+ #include "debug.h"
+ #include "settings.h"
+@@ -118,6 +119,7 @@ bool mouseDeviceGetData(MouseData* mouseState)
+     }
+     mouseState->buttons[0] = (buttons & SDL_BUTTON(SDL_BUTTON_LEFT)) != 0;
+     mouseState->buttons[1] = (buttons & SDL_BUTTON(SDL_BUTTON_RIGHT)) != 0;
++    flipReadPointer(*mouseState);
+     mouseState->wheelX = gMouseWheelDeltaX;
+     mouseState->wheelY = gMouseWheelDeltaY;
+ 

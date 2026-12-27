@@ -1,0 +1,16 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/game.h b/src/game.h
+index ccff80ae87810d9c0b901f7bb274548734db3950..fca78cd64288c582cccc8bcc5a0aa34d2ebcbead 100644
+--- a/src/game.h
++++ b/src/game.h
+@@ -22,6 +22,7 @@ enum GameQuitRequest : int {
+     GAME_QUIT_REQUEST_END_COMBAT = 1,
+     GAME_QUIT_REQUEST_MAIN_MENU = 2,
+     GAME_QUIT_REQUEST_EXIT = 3,
++    GAME_QUIT_REQUEST_PLACE = 4, // only out of menus, see flip_place.h
+ };
+ 
+ extern int* gGameGlobalVars;

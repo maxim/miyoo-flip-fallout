@@ -1,0 +1,124 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:28:05 -0500
+Subject: [PATCH] Keep steal checks active with a bag open
+
+Opening a bag could bypass the steal roll: the current inventory
+was no longer the player. A bag on the other side could also be
+passed as the victim.
+
+Use the characters for skill checks and experience, and the open
+bags for the transfer. Count the selected item, not its owner,
+when tracking what was taken or planted.
+
+diff --git a/src/inventory.cc b/src/inventory.cc
+index 8eaa955fa9ccef439c99b94215a91669fa9bdd6c..a639299ae9d43177811b951cabec15797f9d1241 100644
+--- a/src/inventory.cc
++++ b/src/inventory.cc
+@@ -5198,47 +5198,26 @@ int inventoryOpenLooting(Object* looter, Object* target)
+                     inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
+                 }
+             } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
+-                if (keyCode >= 1000 && keyCode < 1000 + gInventorySlotsCount) {
++                bool planting = keyCode >= 1000 && keyCode < 1000 + gInventorySlotsCount;
++                if (planting || (keyCode >= 2000 && keyCode < 2000 + gInventorySlotsCount)) {
+                     if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
+                     } else {
+-                        int slotIndex = keyCode - 1000;
+-                        if (slotIndex + _stack_offset[_curr_stack] < _pud->length) {
+-                            _gStealCount += 1;
+-                            _gStealSize += itemGetSize(_stack[_curr_stack]);
+-
+-                            InventoryItem* inventoryItem = &(_pud->items[_pud->length - (slotIndex + _stack_offset[_curr_stack] + 1)]);
+-                            int stealXpOverride = -1;
+-                            InventoryMoveResult rc = _move_inventory(inventoryItem->item, slotIndex, _target_stack[_target_curr_stack], true, &stealXpOverride);
+-                            if (rc == INVENTORY_MOVE_RESULT_CAUGHT_STEALING) {
+-                                isCaughtStealing = true;
+-                            } else if (rc == INVENTORY_MOVE_RESULT_SUCCESS) {
+-                                stealingXp += stealXpOverride >= 0 ? stealXpOverride : stealingXpBonus;
+-                                stealingXpBonus += 10;
++                        Object* item;
++                        if (_inven_from_button(keyCode, &item, nullptr, nullptr)) {
++                            if (_gIsSteal) {
++                                _gStealCount += 1;
++                                _gStealSize += itemGetSize(item);
+                             }
+ 
+-                            _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_LOOT);
+-                            _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_LOOT);
+-                            _display_body(getTargetDisplayFrmId(), INVENTORY_WINDOW_TYPE_LOOT);
+-                        }
+-
+-                        keyCode = -1;
+-                    }
+-                } else if (keyCode >= 2000 && keyCode < 2000 + gInventorySlotsCount) {
+-                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
+-                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
+-                    } else {
+-                        int slotIndex = keyCode - 2000;
+-                        if (slotIndex + _target_stack_offset[_target_curr_stack] < _target_pud->length) {
+-                            _gStealCount += 1;
+-                            _gStealSize += itemGetSize(_stack[_curr_stack]);
+-
+-                            InventoryItem* inventoryItem = &(_target_pud->items[_target_pud->length - (slotIndex + _target_stack_offset[_target_curr_stack] + 1)]);
++                            int slotIndex = keyCode - (planting ? 1000 : 2000);
+                             int stealXpOverride = -1;
+-                            InventoryMoveResult rc = _move_inventory(inventoryItem->item, slotIndex, _target_stack[_target_curr_stack], false, &stealXpOverride);
++                            InventoryMoveResult rc = _move_inventory(item, slotIndex, _target_stack[_target_curr_stack],
++                                planting, &stealXpOverride);
+                             if (rc == INVENTORY_MOVE_RESULT_CAUGHT_STEALING) {
+                                 isCaughtStealing = true;
+-                            } else if (rc == INVENTORY_MOVE_RESULT_SUCCESS) {
++                            } else if (rc == INVENTORY_MOVE_RESULT_SUCCESS && _gIsSteal
++                                && _stack[0] == gDude && !objectIsPartyMember(_target_stack[0])) {
+                                 stealingXp += stealXpOverride >= 0 ? stealXpOverride : stealingXpBonus;
+                                 stealingXpBonus += 10;
+                             }
+@@ -5277,9 +5256,10 @@ int inventoryOpenLooting(Object* looter, Object* target)
+     itemMoveAll(hiddenBox, target);
+     objectDestroy(hiddenBox, nullptr);
+ 
+-    if (_gIsSteal && !isCaughtStealing && stealingXp > 0 && !objectIsPartyMember(target)) {
+-        stealingXp = std::min(300 - skillGetValue(looter, SKILL_STEAL), stealingXp);
+-        debugPrint("\n[[[%d]]]", 300 - skillGetValue(looter, SKILL_STEAL));
++    if (_gIsSteal && !isCaughtStealing && stealingXp > 0) {
++        const int xpLimit = 300 - skillGetValue(_stack[0], SKILL_STEAL);
++        stealingXp = std::min(xpLimit, stealingXp);
++        debugPrint("\n[[[%d]]]", xpLimit);
+ 
+         // SFALL: Display actual xp received.
+         int xpGained;
+@@ -5395,6 +5375,10 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+     bool immediate = _ctrl_pressed();
+     _drag_item_loop(item, immediate);
+ 
++    // The current bags are transfer endpoints, never the actors in a steal.
++    Object* thief = _stack[0];
++    Object* victim = _target_stack[0];
++
+     InventoryMoveResult result = INVENTORY_MOVE_RESULT_FAILED;
+ 
+     if (isPlanting) {
+@@ -5408,8 +5392,8 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+ 
+             if (quantityToMove != -1) {
+                 bool skipMove = false;
+-                if (_gIsSteal && _inven_dude == gDude) {
+-                    SkillStealResult stealResult = skillsPerformStealing(_inven_dude, targetObj, item, quantityToMove, true, stealXpOverridePtr);
++                if (_gIsSteal && thief == gDude) {
++                    SkillStealResult stealResult = skillsPerformStealing(thief, victim, item, quantityToMove, true, stealXpOverridePtr);
+                     if (stealResult == SkillStealResult::Caught) {
+                         result = INVENTORY_MOVE_RESULT_CAUGHT_STEALING;
+                     } else if (stealResult == SkillStealResult::Fail) {
+@@ -5439,8 +5423,8 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+ 
+             if (quantityToMove != -1) {
+                 bool skipMove = false;
+-                if (_gIsSteal && _inven_dude == gDude) {
+-                    SkillStealResult stealResult = skillsPerformStealing(_inven_dude, targetObj, item, quantityToMove, false, stealXpOverridePtr);
++                if (_gIsSteal && thief == gDude) {
++                    SkillStealResult stealResult = skillsPerformStealing(thief, victim, item, quantityToMove, false, stealXpOverridePtr);
+                     if (stealResult == SkillStealResult::Caught) {
+                         result = INVENTORY_MOVE_RESULT_CAUGHT_STEALING;
+                     } else if (stealResult == SkillStealResult::Fail) {

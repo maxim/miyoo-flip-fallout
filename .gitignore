@@ -1,0 +1,13 @@
+# The downloaded engine and what's built from it. Not to be shared, see THIRD-PARTY.md.
+/engine/
+/out*/
+ce.dat
+
+# Your copy of the game, and the mods
+/card/
+/backup/
+/*.zip
+master.dat
+critter.dat
+
+.DS_Store

@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:28:50 -0500
+Subject: [PATCH] Keep the Pip-Boy page number inside the screen
+
+The page counter could run into the right bezel. Its position
+included two horizontal offsets and only accounted for the width
+of the separator. Align the full label to the right of the text
+area instead.
+
+diff --git a/src/pipboy.cc b/src/pipboy.cc
+index 89c539b7209b0576ae463393cbb4b9a73ddf8e80..498145695a975c477935ab64df93c1346efbdee7 100644
+--- a/src/pipboy.cc
++++ b/src/pipboy.cc
+@@ -1033,8 +1033,9 @@ static void renderPagination(int currentPage, int totalPages)
+         char formattedText[60]; // Ensure sufficient size
+         snprintf(formattedText, sizeof(formattedText), "%d %s %d", currentPage + 1, of, totalPages);
+ 
+-        int len = fontGetStringWidth(of);
+-        fontDrawText(gPipboyWindowBuffer + PIPBOY_WINDOW_WIDTH * 47 + 616 + 604 - len, formattedText, 350, PIPBOY_WINDOW_WIDTH, COLOR_GREEN);
++        const int right = PIPBOY_WINDOW_CONTENT_VIEW_X + 350;
++        const int width = std::min(350, fontGetStringWidth(formattedText));
++        fontDrawText(gPipboyWindowBuffer + PIPBOY_WINDOW_WIDTH * PIPBOY_WINDOW_CONTENT_VIEW_Y + right - width, formattedText, width, PIPBOY_WINDOW_WIDTH, COLOR_GREEN);
+     }
+ }
+ 

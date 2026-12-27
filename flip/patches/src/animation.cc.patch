@@ -1,0 +1,504 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-27
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/animation.cc b/src/animation.cc
+index e01b1f9d89beec6fda0a1803743b8792a95134d2..9e97e219be06a609ff92d53bf9ded770c48d3f65 100644
+--- a/src/animation.cc
++++ b/src/animation.cc
+@@ -1,4 +1,6 @@
+ #include "animation.h"
++#include "flip_pad.h"
++#include "flip_walk.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -82,6 +84,7 @@ enum AnimationKind : int {
+     // New animation to update both light distance and intensity. Required to
+     // impement Sfall's explosion light effects without resorting to hackery.
+     ANIM_KIND_SET_LIGHT_INTENSITY,
++    ANIM_KIND_FLIP_WALK,
+ };
+ 
+ static bool animationKindIsCallback(AnimationKind kind)
+@@ -175,6 +178,7 @@ typedef enum AnimationSadFlags {
+ 
+     // Specifies that the animation should never end.
+     ANIM_SAD_FOREVER = 0x80,
++    ANIM_SAD_FLIP_WALK = 0x100,
+ } AnimationSadFlags;
+ 
+ typedef struct AnimationDescription {
+@@ -242,6 +246,9 @@ typedef struct AnimationDescription {
+         // - ANIM_KIND_MOVE_TO_OBJECT
+         int actionPoints;
+ 
++        // ANIM_KIND_FLIP_WALK
++        Rotation firstStep;
++
+         // ANIM_KIND_26
+         int animationSequenceIndex;
+ 
+@@ -335,7 +342,7 @@ static int _idist(int a1, int a2, int a3, int a4);
+ static int _tile_idistance(int tile1, int tile2);
+ static int animateMoveObjectToObject(Object* from, Object* to, int actionPoints, AnimationType anim, int animationSequenceIndex);
+ static int animateMoveObjectToTile(Object* obj, int tile, MapElevation elev, int actionPoints, AnimationType anim, int animationSequenceIndex, AnimationMoveOptions options);
+-static int _anim_move(Object* obj, int tile, AnimationType anim, int animationSequenceIndex, AnimationMoveOptions options = {});
++static int _anim_move(Object* obj, int tile, AnimationType anim, int animationSequenceIndex, AnimationMoveOptions options = {}, Rotation direct = ROTATION_INVALID);
+ static int animateMoveObjectToTileStraight(Object* obj, int tile, MapElevation elevation, AnimationType anim, int animationSequenceIndex, int flags);
+ static int _anim_move_on_stairs(Object* obj, int tile, MapElevation elevation, AnimationType anim, int animationSequenceIndex);
+ static int _check_for_falling(Object* obj, AnimationType anim, int a3);
+@@ -1458,6 +1465,9 @@ static int animationRunSequence(int animationSequenceIndex)
+         case ANIM_KIND_MOVE_TO_OBJECT:
+             rc = animateMoveObjectToObject(animationDescription->owner, animationDescription->destination, animationDescription->actionPoints, animationDescription->anim, animationSequenceIndex);
+             break;
++        case ANIM_KIND_FLIP_WALK:
++            rc = _anim_move(animationDescription->owner, animationDescription->tile, animationDescription->anim, animationSequenceIndex, {}, animationDescription->firstStep);
++            break;
+         case ANIM_KIND_MOVE_TO_TILE:
+             rc = animateMoveObjectToTile(animationDescription->owner, animationDescription->tile, animationDescription->elevation, animationDescription->actionPoints, animationDescription->anim, animationSequenceIndex, animationDescription->moveOptions);
+             break;
+@@ -2526,7 +2536,7 @@ static int animateMoveObjectToTile(Object* obj, int tile, MapElevation elev, int
+ }
+ 
+ // 0x416DFC
+-static int _anim_move(Object* obj, int tile, AnimationType anim, int animationSequenceIndex, AnimationMoveOptions options)
++static int _anim_move(Object* obj, int tile, AnimationType anim, int animationSequenceIndex, AnimationMoveOptions options, Rotation direct)
+ {
+     if (gAnimationCurrentSad == ANIMATION_SAD_LIST_CAPACITY) {
+         return -1;
+@@ -2545,7 +2555,13 @@ static int _anim_move(Object* obj, int tile, AnimationType anim, int animationSe
+     sad->animationSequenceIndex = animationSequenceIndex;
+     sad->anim = anim;
+ 
+-    sad->length = animationFindMovePath(*sad, 0);
++    if (direct != ROTATION_INVALID) {
++        sad->flags |= ANIM_SAD_FLIP_WALK;
++        sad->rotations[0] = direct;
++        sad->length = 1;
++    } else {
++        sad->length = animationFindMovePath(*sad, 0);
++    }
+     if (sad->length == 0) {
+         sad->step = ANIM_COMPLETE;
+         return -1;
+@@ -2663,6 +2679,256 @@ static int _check_for_falling(Object* obj, AnimationType anim, int a3)
+     return 0;
+ }
+ 
++// Only this animation may steer. An existing click, interaction or script
++// always wins, and CE can interrupt our insignificant sequence normally.
++static thumb::HexHeading flipHeading;
++static int flipOrigin = -1;
++static int flipTraceGait = ANIM_WALK;
++static unsigned flipRunMs = 0;
++
++// Follow the travel line, not the changing sprite bounds. Vertical walks
++// alternate slants and a diagonal occasionally takes a corrective step.
++// Remove that lateral error (including this partial step) from the camera
++// only. Retain the last correction at rest so the scene doesn't slide on stop.
++bool flipWalkFocus(SDL_Point& focus)
++{
++    if (!gDude || gDude->elevation != gElevation || !tileIsValid(gDude->tile)
++        || tileToScreenXY(gDude->tile, &focus.x, &focus.y) != 0) return false;
++    constexpr int torsoAboveFeet = 24;
++    const bool slant = flipOrigin == gDude->tile && flipHeading.dy;
++    const int x = slant ? flipHeading.dx * std::abs(gDude->y) - flipHeading.error : gDude->x;
++    focus.x += 16 + x;
++    focus.y += 8 + gDude->y - torsoAboveFeet;
++    return true;
++}
++
++static void flipTrace(const char* event)
++{
++    static const bool enabled = std::getenv("FLIP_WALK_TRACE") != nullptr;
++    if (!enabled) return;
++    SDL_Point v = flipWalkDirection();
++    fprintf(stderr, "W %u %s %d %d %d %d %d %d %d %d %d %d %d\n",
++        SDL_GetTicks(), event, v.x, v.y, gDude->tile, gDude->rotation,
++        gDude->frame, gDude->x, gDude->y, flipHeading.error, int(isInCombat()), gDude->data.critter.combat.ap, flipTraceGait);
++}
++
++bool flipWalking()
++{
++    for (int i = 0; i < gAnimationCurrentSad; ++i) {
++        auto& sad = gAnimationSads[i];
++        if (sad.step != ANIM_COMPLETE && (sad.flags & ANIM_SAD_FLIP_WALK)) return true;
++    }
++    return false;
++}
++
++// Hold Y to run: the same rules as a click-to-run (animationRegisterRunToTile),
++// rechecked on every frame. Sneak without Silent Running doesn't block the
++// run: the first committed running frame cancels it (flipCommitRun).
++static bool flipOverloadShown = false;
++static AnimationType flipGait()
++{
++    if (!flipRunHeld()) {
++        flipOverloadShown = false;
++        return ANIM_WALK;
++    }
++    if (critterIsEncumbered(gDude)) {
++        if (!flipOverloadShown) reportOverloaded(gDude);
++        flipOverloadShown = true;
++        return ANIM_WALK;
++    }
++    if ((gDude->data.critter.combat.results & DAM_CRIP_LEG_ANY) != DAM_NONE
++        || !FrmId(gDude, ANIM_RUNNING, WeaponAnimation::None, gDude->rotation + 1).exist()) {
++        return ANIM_WALK;
++    }
++    return ANIM_RUNNING;
++}
++
++static void flipTrace(const char* event);
++
++// Running breaks Sneak unless the player has Silent Running, through the
++// engine's own path (queue and indicator). Only called once a run frame is
++// actually being shown, never for Y alone, a blocked step or a refused run.
++static void flipCommitRun()
++{
++    if (dudeHasState(DUDE_STATE_SNEAKING) && !perkGetRank(gDude, PERK_SILENT_RUNNING)) {
++        dudeDisableState(DUDE_STATE_SNEAKING);
++        flipTrace("sneakoff");
++    }
++}
++
++// The hexes of one gait cycle as last frames, in order. Walking keeps its
++// two equal halves. Running uses the frames where CE's own mover would
++// enter the next hex with this FRM's offsets (4 hexes in 10 frames for the
++// stock run), so each footfall still lands on its hex at the native pace.
++struct FlipStride {
++    int frames = 0;
++    int count = 0;
++    int last[16] {};
++    int weight[64] {};
++    int of(int frame) const
++    {
++        for (int k = 0; k < count; ++k) {
++            if (frame <= last[k]) return k;
++        }
++        return 0; // frames after the final crossing begin the next cycle
++    }
++    int first(int k) const { return (last[(k + count - 1) % count] + 1) % frames; }
++    // Progress of a frame through its hex, as done / total.
++    void progress(int frame, int& done, int& total) const
++    {
++        done = total = 0;
++        const int k = of(frame);
++        for (int i = first(k), n = 0; n < frames; i = (i + 1) % frames, ++n) {
++            total += weight[i];
++            if (i == frame) done = total;
++            if (i == last[k]) break;
++        }
++    }
++};
++
++static bool flipStride(Art* art, AnimationType anim, Rotation rotation, FlipStride& s)
++{
++    s.frames = artGetFrameCount(art);
++    if (s.frames <= 0 || s.frames > 64) return false;
++    s.count = 0;
++    const int tx = _off_tile[rotation], ty = dword_51D984[rotation];
++    int x = 0, y = 0;
++    for (int i = 0; i < s.frames; ++i) {
++        s.weight[i] = 1;
++        if (anim != ANIM_RUNNING) continue;
++        int fx, fy;
++        artGetFrameOffsets(art, i, rotation, &fx, &fy);
++        s.weight[i] = std::max(1, fx * tx + fy * ty);
++        x += fx;
++        y += fy;
++        if ((tx > 0 && tx <= x) || (tx < 0 && tx >= x) || (ty > 0 && ty <= y) || (ty < 0 && ty >= y)) {
++            if (s.count == 16) return false;
++            s.last[s.count++] = i;
++            x -= tx;
++            y -= ty;
++        }
++    }
++    if (anim != ANIM_RUNNING || s.count == 0) {
++        const int split = std::max(1, s.frames / 2);
++        s.count = 2;
++        s.last[0] = split - 1;
++        s.last[1] = s.frames - 1;
++        if (anim == ANIM_RUNNING) std::fill(s.weight, s.weight + s.frames, 1);
++    }
++    return true;
++}
++
++
++int flipRunFrameMs()
++{
++    return flipWalking() ? int(flipRunMs) : 0;
++}
++
++// Change gait between two frames of the same stride. The next frame is the
++// first one of the new gait that is further along this hex, on the same
++// foot, so the body never slides back or skips ahead.
++static void flipSetGait(AnimationSad* sad, Object* object, AnimationType gait, bool boundary, Rotation drawn, Rect* dirtyRect)
++{
++    CacheEntry* handle;
++    FlipStride from, to;
++    Art* art = artLock(FrmId(object), &handle);
++    if (art == nullptr) return;
++    bool known = flipStride(art, static_cast<AnimationType>(sad->anim), drawn, from);
++    artUnlock(handle);
++    const FrmId fid = FrmId(object, gait, object->rotation + 1);
++    art = artLock(fid, &handle);
++    if (art == nullptr) return;
++    known = known && flipStride(art, gait, object->rotation, to);
++    artUnlock(handle);
++    if (!known) return;
++    int k = from.of(object->frame), done = 0, total = 1;
++    if (boundary) k = (k + 1) % from.count;
++    else from.progress(object->frame, done, total);
++    if (from.count != to.count) k %= 2; // keep alternating feet
++    int frame = to.first(k);
++    for (int n = 0; n < to.frames; ++n, frame = (frame + 1) % to.frames) {
++        int d, t;
++        to.progress(frame, d, t);
++        if (d * total > done * t || frame == to.last[k]) break;
++    }
++    Rect rect;
++    objectSetFrmId(object, fid, &rect);
++    rectUnion(dirtyRect, &rect, dirtyRect);
++    objectSetFrame(object, (frame + to.frames - 1) % to.frames, &rect);
++    rectUnion(dirtyRect, &rect, dirtyRect);
++    sad->fid = fid.fid();
++    sad->anim = gait;
++    sad->ticksPerFrame = animationComputeTicksPerFrame(object, fid);
++    flipRunMs = gait == ANIM_RUNNING ? sad->ticksPerFrame : 0;
++    flipTraceGait = gait;
++    if (gait == ANIM_RUNNING) flipCommitRun();
++    static const bool enabled = std::getenv("FLIP_WALK_TRACE") != nullptr;
++    if (enabled) {
++        fprintf(stderr, "G %u %s rot=%d frames=%d ms=%u hexes=%d next=%d", SDL_GetTicks(),
++            gait == ANIM_RUNNING ? "run" : "walk", object->rotation, to.frames, sad->ticksPerFrame, to.count, frame);
++        for (int i = 0; i < to.count; ++i) fprintf(stderr, " %d", to.last[i]);
++        fprintf(stderr, "\n");
++    }
++}
++
++static Rotation flipNextStep()
++{
++    auto v = flipWalkDirection();
++    if (!v.x && !v.y) return ROTATION_INVALID;
++    if (flipOrigin != gDude->tile) flipHeading = {};
++    flipOrigin = gDude->tile;
++    Rotation next = flipHeading.choose(v.x, v.y, [](Rotation r) {
++        int dest = tileGetTileInDirection(gDude->tile, r, 1);
++        // Some maps go on past what the view shows. On the grid's last tile no
++        // step in any direction works, not even back, so stop before it.
++        if (!tileIsValid(dest) || tileIsEdge(dest)) return false;
++        return dest != gDude->tile && !_obj_blocking_at(gDude, dest, gDude->elevation);
++    });
++    if (next == ROTATION_INVALID) flipTrace("blocked");
++    return next;
++}
++
++// CE's animationIsBusy also reports the random two-part idle fidget
++// (sound + standing animation). Let CE's registry retire that one as
++// usual, but don't ever claim an interaction, script or click-to-move.
++static bool flipActorBusy()
++{
++    if (gAnimationSequenceCurrentIndex != -1) return true;
++    for (const auto& sequence : gAnimationSequences) {
++        if (sequence.step == ANIM_COMPLETE) continue;
++        for (int i = 0; i < sequence.length; ++i) {
++            const auto& move = sequence.animations[i];
++            if (animationKindIsCallback(move.kind) || move.kind == ANIM_KIND_CONTINUE || move.owner != gDude) continue;
++            if ((sequence.flags & ANIM_SEQ_INSIGNIFICANT) && move.kind == ANIM_KIND_ANIMATE
++                && move.anim == ANIM_STAND) continue;
++            return true;
++        }
++    }
++    return false;
++}
++
++void flipBeginWalk()
++{
++    if (!flipWalkContext()) return;
++    if (flipActorBusy()) {
++        flipTrace("busy");
++        flipBlockWalk();
++        return;
++    }
++    Rotation next = flipNextStep();
++    if (next == ROTATION_INVALID) return;
++    int dest = tileGetTileInDirection(gDude->tile, next, 1);
++    if (reg_anim_begin(ANIMATION_REQUEST_RESERVED | ANIMATION_REQUEST_INSIGNIFICANT) == -1) return;
++    if (animationRegisterMoveToTile(gDude, dest, gDude->elevation, -1, 0) == -1) return;
++    auto& move = gAnimationSequences[gAnimationSequenceCurrentIndex].animations[0];
++    move.kind = ANIM_KIND_FLIP_WALK;
++    move.firstStep = next;
++    if (!flipRunHeld()) flipOverloadShown = false;
++    move.anim = flipGait();
++    reg_anim_end();
++    flipTrace("start");
++}
++
+ // 0x417360
+ static void _object_move(int index)
+ {
+@@ -2674,6 +2940,43 @@ static void _object_move(int index)
+     Rect dirtyRect;
+     Rect tempRect;
+ 
++    const bool direct = (sad->flags & ANIM_SAD_FLIP_WALK) != 0;
++    bool changedFacing = false;
++    if (direct) {
++        // Only commit the next hex on its first animation frame, not
++        // as the last one lands. A release in that gap must stop here.
++        bool boundary = sad->step == sad->length;
++        const Rotation drawn = object->rotation;
++        if (!flipWalkContext() || object->tile != flipOrigin) {
++            flipTrace("cancel");
++            _anim_set_continue(sad->animationSequenceIndex, 1);
++            return;
++        }
++        if (boundary) {
++            Rotation next = flipNextStep();
++            if (next == ROTATION_INVALID) {
++                flipTrace("stop");
++                _anim_set_continue(sad->animationSequenceIndex, 1);
++                return;
++            }
++            sad->step = 0;
++            sad->rotations[0] = next;
++            changedFacing = object->rotation != next;
++            if (changedFacing) objectSetRotation(object, next, &tempRect);
++        }
++        // A released D-pad finishes this step in its current gait.
++        const SDL_Point held = flipWalkDirection();
++        if (sad->step != SAD_INIT && (held.x || held.y)) {
++            const AnimationType gait = flipGait();
++            // A run realigns every hex: turns change where its hexes fall.
++            if (gait != sad->anim || (boundary && gait == ANIM_RUNNING)) {
++                if (!changedFacing) objectGetRect(object, &tempRect);
++                flipSetGait(sad, object, gait, boundary, drawn, &tempRect);
++                changedFacing = true; // include tempRect in the dirty area
++            }
++        }
++    }
++
+     if (sad->step == SAD_INIT) {
+         if (avoidExitGrids && isExitGridAt(object->tile, object->elevation)) {
+             sad->step = ANIM_COMPLETE;
+@@ -2688,13 +2991,26 @@ static void _object_move(int index)
+         objectSetRotation(object, static_cast<Rotation>(sad->rotations[0]), &tempRect);
+         rectUnion(&dirtyRect, &tempRect, &dirtyRect);
+ 
++        if (direct) {
++            // Recheck the gait registered with the step, unless already released.
++            const SDL_Point held = flipWalkDirection();
++            if (held.x || held.y) sad->anim = flipGait();
++        }
+         const FrmId fid = FrmId(object, sad->anim, object->rotation + 1);
+         objectSetFrmId(object, fid, &tempRect);
+         rectUnion(&dirtyRect, &tempRect, &dirtyRect);
+ 
++        if (direct) {
++            sad->fid = fid.fid();
++            sad->ticksPerFrame = animationComputeTicksPerFrame(object, fid);
++            if (sad->anim == ANIM_RUNNING) flipCommitRun();
++            flipTraceGait = sad->anim;
++            flipRunMs = sad->anim == ANIM_RUNNING ? sad->ticksPerFrame : 0;
++        }
+         sad->step = 0;
+     } else {
+         objectSetNextFrame(object, &dirtyRect);
++        if (changedFacing) rectUnion(&dirtyRect, &tempRect, &dirtyRect);
+     }
+ 
+     int frameX;
+@@ -2703,8 +3019,31 @@ static void _object_move(int index)
+     CacheEntry* cacheHandle;
+     Art* art = artLock(FrmId(object), &cacheHandle);
+     if (art != nullptr) {
+-        artGetFrameOffsets(art, object->frame, object->rotation, &frameX, &frameY);
++        if (direct) {
++            // CE normally carries raw FRM offsets into the next hex.
++            // With repeated turns, those offsets belong to the OLD
++            // orientation. Measured up to 11 px of recoil, and a whole
++            // hex in one frame. Anchor each footfall to a hex instead:
++            // same WALK art, frame clock and alternating feet, exact
++            // progress along this edge and zero offset at the join.
++            int frames = artGetFrameCount(art);
++            int split = std::max(1, frames / 2);
++            int start = object->frame < split ? 0 : split;
++            int count = start == 0 ? split : frames - split;
++            int phase = object->frame - start + 1;
++            FlipStride run;
++            if (sad->anim == ANIM_RUNNING && flipStride(art, ANIM_RUNNING, object->rotation, run)) {
++                run.progress(object->frame, phase, count);
++            }
++            frameX = _off_tile[object->rotation] * phase / count - object->x;
++            frameY = dword_51D984[object->rotation] * phase / count - object->y;
++        } else {
++            artGetFrameOffsets(art, object->frame, object->rotation, &frameX, &frameY);
++        }
+         artUnlock(cacheHandle);
++    } else if (direct) {
++        _anim_set_continue(sad->animationSequenceIndex, 1);
++        return;
+     } else {
+         frameX = 0;
+         frameY = 0;
+@@ -2724,7 +3063,13 @@ static void _object_move(int index)
+         Object* obstacle = _obj_blocking_at(object, nextTile, object->elevation);
+         bool isExitGrid = avoidExitGrids && isExitGridAt(nextTile, object->elevation);
+         if (obstacle != nullptr || isExitGrid) {
+-            if (isExitGrid || !canUseDoor(object, obstacle)) {
++            if (direct) {
++                // A moving NPC can enter after the first frame. Never
++                // re-path or activate a door for a directional press.
++                flipTrace("occupied");
++                sad->step = ANIM_COMPLETE;
++                nextTile = -1;
++            } else if (isExitGrid || !canUseDoor(object, obstacle)) {
+                 sad->length = animationFindMovePath(*sad, 1);
+                 if (sad->length != 0) {
+                     objectSetLocation(object, object->tile, object->elevation, &tempRect);
+@@ -2799,7 +3144,17 @@ static void _object_move(int index)
+ 
+             sad->step += 1;
+ 
+-            if (sad->step == sad->length || cannotMove) {
++            if (!direct && object == gDude) flipTrace("native");
++            if (direct) {
++                flipHeading.arrived(rotation);
++                flipOrigin = object->tile;
++                flipTrace("land");
++                auto v = flipWalkDirection();
++                if (!v.x && !v.y) {
++                    sad->step = ANIM_COMPLETE;
++                }
++                // step == length is a boundary, NOT a queued step.
++            } else if (sad->step == sad->length || cannotMove) {
+                 sad->step = ANIM_COMPLETE;
+             } else {
+                 objectSetRotation(object, static_cast<Rotation>(sad->rotations[sad->step]), &tempRect);
+@@ -2811,6 +3166,7 @@ static void _object_move(int index)
+         }
+     }
+ 
++    if (direct) flipTrace(sad->step == ANIM_COMPLETE ? "end" : "frame");
+     tileWindowRefreshRect(&dirtyRect, object->elevation);
+     if (sad->step == ANIM_COMPLETE) {
+         _anim_set_continue(sad->animationSequenceIndex, 1);
+@@ -2925,7 +3281,15 @@ void _object_animate()
+         Object* object = sad->obj;
+ 
+         unsigned int time = getTicks();
+-        if (getTicksBetween(time, sad->animationTimestamp) < sad->ticksPerFrame) {
++        unsigned int frameDelay = sad->ticksPerFrame;
++        if (sad->flags & ANIM_SAD_FLIP_WALK) {
++            auto v = flipWalkDirection();
++            // Finish the current footfall on release/turn, never queue
++            // another. Shorten the tail from up to ~300ms to ~150ms.
++            if (v.x != flipHeading.dx || v.y != flipHeading.dy) frameDelay /= 2;
++            if (!flipWalkContext()) frameDelay = 0;
++        }
++        if (getTicksBetween(time, sad->animationTimestamp) < frameDelay) {
+             continue;
+         }
+ 

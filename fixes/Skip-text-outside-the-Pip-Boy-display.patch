@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:34:17 -0500
+Subject: [PATCH] Skip text outside the Pip-Boy display
+
+Lists can advance the line number past the last row, for example
+when long entries wrap. Drawing there can overwrite the bezel or
+write past the window buffer.
+
+Check the line and its pixel bounds before drawing the text or
+its strike-through.
+
+diff --git a/src/pipboy.cc b/src/pipboy.cc
+index 3b1779084ae0550e0ebe2fd966140c0ba4b4ad52..af16f14e0ef852845489ca46daebd1add0e5c4af 100644
+--- a/src/pipboy.cc
++++ b/src/pipboy.cc
+@@ -1023,10 +1023,14 @@ static void pipboyDrawText(const char* text, PipboyTextOptions flags, ColorWithF
+         left += 260 - length;
+     }
+ 
+-    fontDrawText(gPipboyWindowBuffer + PIPBOY_WINDOW_WIDTH * (gPipboyCurrentLine * fontGetLineHeight() + PIPBOY_WINDOW_CONTENT_VIEW_Y) + PIPBOY_WINDOW_CONTENT_VIEW_X + left, text, PIPBOY_WINDOW_WIDTH, PIPBOY_WINDOW_WIDTH, color);
++    if (gPipboyCurrentLine < 0 || gPipboyCurrentLine > gPipboyLinesCount) return;
++    const int height = fontGetLineHeight();
++    const int y = PIPBOY_WINDOW_CONTENT_VIEW_Y + gPipboyCurrentLine * height;
++    if (y < 0 || y + height > PIPBOY_WINDOW_HEIGHT) return;
++    fontDrawText(gPipboyWindowBuffer + PIPBOY_WINDOW_WIDTH * y + PIPBOY_WINDOW_CONTENT_VIEW_X + left, text, PIPBOY_WINDOW_WIDTH, PIPBOY_WINDOW_WIDTH, color);
+ 
+     if ((flags & PipboyTextOptions::StrikeThrough) != PipboyTextOptions::None) {
+-        int top = gPipboyCurrentLine * fontGetLineHeight() + 49;
++        int top = y + 3;
+         bufferDrawLine(gPipboyWindowBuffer, PIPBOY_WINDOW_WIDTH, PIPBOY_WINDOW_CONTENT_VIEW_X + left, top, PIPBOY_WINDOW_CONTENT_VIEW_X + left + length, top, static_cast<Color>(color & COLOR_LAST));
+     }
+ 

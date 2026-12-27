@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:28:50 -0500
+Subject: [PATCH] Make room for all Pip-Boy automap locations
+
+Opening Automaps with more than 24 known locations wrote past
+the end of the list. The Pip-Boy collects and sorts every location
+before choosing which page to show. Allow one entry per map, the
+most the scan can produce.
+
+diff --git a/src/pipboy.cc b/src/pipboy.cc
+index ac5eb8d7fbdaa5538e88bc0185375fb013a90277..89c539b7209b0576ae463393cbb4b9a73ddf8e80 100644
+--- a/src/pipboy.cc
++++ b/src/pipboy.cc
+@@ -334,7 +334,8 @@ MessageListItem gPipboyMessageListItem;
+ MessageList gPipboyMessageList = { 0, nullptr };
+ 
+ // 0x664350 sortlist
+-MapDescription _sortlist[24];
++// Sort every known location before slicing the list into pages.
++MapDescription _sortlist[AUTOMAP_MAP_COUNT];
+ 
+ // quests.msg
+ //

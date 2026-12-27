@@ -1,0 +1,112 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/combat.cc b/src/combat.cc
+index efdd4ef4f0665e428240911f3841659799cdd1d0..4e892be0241288ef602b586177368db7b79b4c93 100644
+--- a/src/combat.cc
++++ b/src/combat.cc
+@@ -1,4 +1,6 @@
+ #include "combat.h"
++#include "flip_pad.h"
++#include "flip_place.h"
+ 
+ #include <limits.h>
+ #include <stdio.h>
+@@ -3253,6 +3255,7 @@ static void combatAttemptEnd()
+ void _combat_turn_run()
+ {
+     while (_combat_turn_running > 0) {
++        flipPollView();
+         _process_bk();
+ 
+         scheduler.finishUpdate();
+@@ -3273,7 +3276,7 @@ static int _combat_input()
+             break;
+         }
+ 
+-        if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
++        if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE && !flipPlaceReached()) {
+             break;
+         }
+ 
+@@ -3281,7 +3284,7 @@ static int _combat_input()
+             break;
+         }
+ 
+-        int keyCode = inputGetInput();
++        int keyCode = flipPlayInput(true);
+ 
+         // SFALL: CombatLoopHook.
+         sfall_gl_scr_process_main();
+@@ -3306,6 +3309,8 @@ static int _combat_input()
+             gameHandleKey(keyCode, true);
+         }
+ 
++        flipPlaceKeep();
++
+         scheduler.finishUpdate();
+     }
+ 
+@@ -5851,6 +5856,14 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
+     int oldFont = fontGetCurrent();
+     fontSetCurrent(101);
+ 
++    // Flip: D-pad picker over the eight body parts, window enlarged.
++    FlipPicker flipPicker;
++    flipPicker.kind = FlipPickerKind::AimedShot;
++    flipPicker.count = 8;
++    flipPicker.rows = 4;
++    flipPicker.window = { calledShotWindowX, calledShotWindowY, CALLED_SHOT_WINDOW_WIDTH, CALLED_SHOT_WINDOW_HEIGHT };
++    flipPicker.magnify = true;
++
+     for (int index = 0; index < 4; index++) {
+         int probability;
+         int btn;
+@@ -5861,6 +5874,10 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
+         btn = buttonCreate(gCalledShotWindow, 33, _call_ty[index] - 90, 128, 20, index, index, -1, index, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
+         buttonSetMouseCallbacks(btn, _draw_loc_on_, _draw_loc_off, nullptr, nullptr);
+         _draw_loc_(index, COLOR_GREEN);
++        // Outline the label (drawn from x 74), not the hit chance box beside it.
++        flipPicker.rect[index] = { calledShotWindowX + 70, calledShotWindowY + _call_ty[index] - 90, 94, 20 };
++        snprintf(flipPicker.name[index], sizeof(flipPicker.name[index]), "%s", hitLocationGetName(critter, _hit_loc_left[index]));
++        flipPicker.value[index] = probability;
+ 
+         probability = _determine_to_hit_from_tile(gDude, attackerTile, critter, _hit_loc_right[index], hitMode);
+         _print_tohit(windowBuffer + CALLED_SHOT_WINDOW_WIDTH * (_call_ty[index] - 86) + 453, CALLED_SHOT_WINDOW_WIDTH, probability);
+@@ -5868,6 +5885,10 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
+         btn = buttonCreate(gCalledShotWindow, 341, _call_ty[index] - 90, 128, 20, index + 4, index + 4, -1, index + 4, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
+         buttonSetMouseCallbacks(btn, _draw_loc_on_, _draw_loc_off, nullptr, nullptr);
+         _draw_loc_(index + 4, COLOR_GREEN);
++        // Right-hand labels end at x 431.
++        flipPicker.rect[index + 4] = { calledShotWindowX + 339, calledShotWindowY + _call_ty[index] - 90, 96, 20 };
++        snprintf(flipPicker.name[index + 4], sizeof(flipPicker.name[index + 4]), "%s", hitLocationGetName(critter, _hit_loc_right[index]));
++        flipPicker.value[index + 4] = probability;
+     }
+ 
+     windowRefresh(gCalledShotWindow);
+@@ -5879,10 +5900,16 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
+ 
+     _gmouse_disable(0);
+     gameMouseSetCursor(MOUSE_CURSOR_ARROW);
++    flipPickerOpen(flipPicker);
+ 
+     int eventCode;
+     while (true) {
+         eventCode = inputGetInput();
++        if (eventCode == -1) {
++            const int pick = flipPickerTake();
++            if (pick >= 0 && pick < HIT_LOCATION_COUNT) eventCode = pick;
++            else if (pick == kFlipPickCancel) eventCode = KEY_ESCAPE;
++        }
+ 
+         if (eventCode == KEY_ESCAPE) {
+             break;
+@@ -5900,6 +5927,7 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
+         scheduler.finishUpdate();
+     }
+ 
++    flipPickerClose();
+     _gmouse_enable();
+ 
+     if (gameUiWasDisabled) {

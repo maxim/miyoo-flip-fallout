@@ -1,0 +1,69 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/input.cc b/src/input.cc
+index 0cc3038d2c994d82d56859beba52428502021f11..f0cb34b87ef01569d2fca4e1cf458bf76e981687 100644
+--- a/src/input.cc
++++ b/src/input.cc
+@@ -1,4 +1,6 @@
+ #include "input.h"
++#include "flip_pad.h"
++#include "flip_place.h"
+ 
+ #include <SDL.h>
+ #include <lodepng.h>
+@@ -204,6 +206,7 @@ int inputGetInput()
+     _process_bk();
+ 
+     v3 = dequeueInputEvent();
++    if (v3 == -1 && flipPlaceEscape()) return KEY_ESCAPE;
+     if (v3 == -1 && (mouseGetEvent() & (MouseButtonEvent::AnyButtonDown | MouseButtonEvent::AnyButtonUp)) != MouseButtonEvent::None) {
+         mouseGetPosition(&_input_mx, &_input_my);
+         return -2;
+@@ -313,6 +316,7 @@ void inputEventQueueReset()
+         handleVideoEvent(e);
+     }
+     sfall_kb_clear_synthetic_key_events();
++    flipResetInput();
+ }
+ 
+ // 0x4C8D1C
+@@ -996,6 +1000,10 @@ static bool handleVideoEvent(const SDL_Event& event)
+         handleRenderDeviceReset();
+         return true;
+     case SDL_WINDOWEVENT:
++        // The screen may have lost its picture: draw all of it again.
++        if (event.window.event == SDL_WINDOWEVENT_EXPOSED || event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED
++            || event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
++            handleRenderTargetsReset();
+ #if SDL_VERSION_ATLEAST(2, 0, 18)
+         if (event.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED) {
+ #else
+@@ -1016,6 +1024,7 @@ void _GNW95_process_message()
+     // is disabled, because if we ignore it, we'll never be able to reactivate
+     // it again.
+ 
++    flipPoll();
+     KeyboardData keyboardData;
+     SDL_Event e;
+     while (SDL_PollEvent(&e)) {
+@@ -1044,6 +1053,10 @@ void _GNW95_process_message()
+             break;
+         case SDL_KEYDOWN:
+         case SDL_KEYUP: {
++            // The Flip reading button must not also trigger sfall keyboard actions.
++            if (e.key.keysym.scancode == SDL_SCANCODE_F11) {
++                break;
++            }
+             keyboardData.key = e.key.keysym.scancode;
+             keyboardData.down = (e.key.state & SDL_PRESSED) != 0;
+             bool syntheticSfallKey = sfall_kb_consume_synthetic_key_event(keyboardData.key, keyboardData.down);
+@@ -1083,6 +1096,7 @@ void _GNW95_process_message()
+                 break;
+             case SDL_WINDOWEVENT_FOCUS_LOST:
+                 gProgramIsActive = false;
++                flipResetInput();
+                 mouseDeviceInitMode();
+                 audioEnginePause();
+                 break;

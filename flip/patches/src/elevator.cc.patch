@@ -1,0 +1,61 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-22
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/elevator.cc b/src/elevator.cc
+index 47eca444ae6ff799e6373e7f872ad4b0fdb2550f..a8bbf865601fe6270f2c7a5b8944640273e42723 100644
+--- a/src/elevator.cc
++++ b/src/elevator.cc
+@@ -17,6 +17,7 @@
+ #include "game_mouse.h"
+ #include "game_sound.h"
+ #include "geometry.h"
++#include "flip_pad.h"
+ #include "input.h"
+ #include "interface.h"
+ #include "kb.h"
+@@ -58,7 +59,7 @@ typedef struct ElevatorDescription {
+     int tile;
+ } ElevatorDescription;
+ 
+-static int elevatorWindowInit(int elevator);
++static int elevatorWindowInit(int elevator, FlipButtonPicker& picker);
+ static void elevatorWindowFree();
+ static int elevatorGetLevelFromKeyCode(int elevator, int keyCode);
+ static int elevatorGetLevelFromEscKey(int elevator, int map);
+@@ -398,7 +399,8 @@ int elevatorSelectLevel(int elevator, Map* mapPtr, int* elevationPtr, int* tileP
+     }
+ 
+     // SFALL
+-    if (elevatorWindowInit(elevator) == -1) {
++    FlipButtonPicker picker(FlipPickerKind::Elevator);
++    if (elevatorWindowInit(elevator, picker) == -1) {
+         return -1;
+     }
+ 
+@@ -463,7 +465,7 @@ int elevatorSelectLevel(int elevator, Map* mapPtr, int* elevationPtr, int* tileP
+     bool skipGauge = false;
+     int keyCode;
+     while (!done) {
+-        keyCode = inputGetInput();
++        keyCode = picker.poll();
+         if (keyCode == KEY_ESCAPE) {
+             keyCode = elevatorGetLevelFromEscKey(elevator, *mapPtr);
+             skipGauge = true;
+@@ -547,7 +549,7 @@ int elevatorSelectLevel(int elevator, Map* mapPtr, int* elevationPtr, int* tileP
+ }
+ 
+ // 0x43F324 elevator_start
+-static int elevatorWindowInit(int elevator)
++static int elevatorWindowInit(int elevator, FlipButtonPicker& picker)
+ {
+     gElevatorWindowIsoWasEnabled = isoDisable();
+     colorCycleDisable();
+@@ -665,6 +667,7 @@ static int elevatorWindowInit(int elevator)
+             nullptr,
+             BUTTON_FLAG_TRANSPARENT);
+         if (btn != -1) {
++            picker.addButton(gElevatorWindow, btn);
+             buttonSetCallbacks(btn, _gsound_red_butt_press, nullptr);
+         }
+         y += 60;

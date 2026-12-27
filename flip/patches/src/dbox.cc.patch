@@ -1,0 +1,69 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/dbox.cc b/src/dbox.cc
+index 22ed99fc66c69d92bab7eb530e2afc55b251afa0..9a91c123a7314195c69cc950a06df95fba31d886 100644
+--- a/src/dbox.cc
++++ b/src/dbox.cc
+@@ -14,6 +14,7 @@
+ #include "game.h"
+ #include "game_sound.h"
+ #include "geometry.h"
++#include "flip_pad.h"
+ #include "input.h"
+ #include "kb.h"
+ #include "message.h"
+@@ -460,11 +461,13 @@ int runTextInput(int win, std::string& text, int maxLength, int x, int y,
+     scheduler.presentNow();
+ 
+     beginTextInput();
++    FlipTextEntry flipKeyboard(win, { 0, 0, windowWidth, windowGetHeight(win) });
+ 
+     int keyPressCount = 0;
+     int rc = 1;
+ 
+     while (rc == 1) {
++        flipKeyboard.show(text.data(), text.size());
+         int keyCode = inputGetInput();
+         if (keyCode != -1 && (keyCode & 0x80000000) == 0) {
+             keyPressCount++;
+@@ -853,9 +856,10 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
+ 
+     windowRefresh(window.get());
+ 
++    FlipKeyScope keys(hasTwoButtons ? FlipKeyKind::ConfirmYesNo : FlipKeyKind::ConfirmOk);
+     int rc = -1;
+     while (rc == -1) {
+-        int keyCode = inputGetInput();
++        int keyCode = keys.poll();
+ 
+         if (keyCode == btnId::done) { // First button (Done/Yes)
+             rc = 1;
+@@ -875,7 +879,8 @@ int showDialogBox(const char* title, const char** body, int bodyLength, int x, i
+         }
+ 
+         if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+-            rc = 1;
++            // Leaving for power-off mustn't say Yes for the player.
++            rc = _game_user_wants_to_quit == GAME_QUIT_REQUEST_PLACE ? 0 : 1;
+         }
+ 
+         scheduler.finishUpdate();
+@@ -1091,6 +1096,8 @@ int showSaveFileDialog(char* title, char** fileList, char* dest, int fileListLen
+     windowRefresh(ctx.window.get());
+ 
+     beginTextInput();
++    // Without the file list, which the keyboard would cover anyway.
++    FlipTextEntry flipKeyboard(ctx.window.get(), { 0, 178, bgWidth, frms.background.getHeight() - 178 }, true);
+ 
+     unsigned int lastBlinkTime = getTicks();
+     bool blink = false;
+@@ -1101,6 +1108,7 @@ int showSaveFileDialog(char* title, char** fileList, char* dest, int fileListLen
+     int rc = -1;
+     while (rc == -1) {
+         unsigned int tick = getTicks();
++        flipKeyboard.show(fileNameCopy, fileNameCopyLength);
+         int keyCode = inputGetInput();
+         int scrollDirection = file::scrollDirection::none;
+         int scrollCounter = 0;

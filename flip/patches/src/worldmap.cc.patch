@@ -1,0 +1,495 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-27
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/worldmap.cc b/src/worldmap.cc
+index f64911aee49b846df3861b550d232c9abd200702..26f4c682a97c9cbe09ceb6fd9abd975a399a6d80 100644
+--- a/src/worldmap.cc
++++ b/src/worldmap.cc
+@@ -11,6 +11,7 @@
+ #include <array>
+ #include <cstddef>
+ #include <cstdint>
++#include <optional>
+ #include <string>
+ #include <unordered_map>
+ #include <utility>
+@@ -36,6 +37,8 @@
+ #include "game_movie.h"
+ #include "game_sound.h"
+ #include "game_vars.h"
++#include "flip_assist.h"
++#include "flip_pad.h"
+ #include "input.h"
+ #include "interface.h"
+ #include "item.h"
+@@ -67,6 +70,13 @@ namespace fallout {
+ 
+ static WorldmapLayout worldmapLayout;
+ 
++// Flip: the last trip's destination, until the party gets there. After B or a
++// power-off the world map offers to go on.
++static struct {
++    bool open = false;
++    SDL_Point goal {};
++} wmTrip;
++
+ #define CITY_NAME_SIZE (40)
+ #define TILE_WALK_MASK_NAME_SIZE (40)
+ #define ENTRANCE_LIST_CAPACITY (10)
+@@ -571,6 +581,8 @@ static bool wmTravelTickDue(unsigned int now);
+ static void wmPartyWalkingStep();
+ static void wmInterfaceScrollTabsStart(int delta);
+ static int wmQuickDestinationRow(int keyCode);
++static int wmTabsWholeRows();
++static int wmTabsScrollLimit();
+ static void wmInterfaceScrollTabsStop();
+ static void wmInterfaceScrollTabsUpdate();
+ static int wmInterfaceInit();
+@@ -1754,6 +1766,7 @@ int wmWorldMap_reset()
+     wmWorldOffsetX = 0;
+     wmWorldOffsetY = 0;
+     wmResetTerrainInfo();
++    wmTrip = {};
+ 
+     // CE: Fix Pathfinder perk.
+     gameTimeIncRemainder = 0.0;
+@@ -1855,6 +1868,7 @@ int wmWorldMap_load(File* stream)
+     wmUpdateViewportBounds();
+     wmResetTrailMarkers();
+     wmResetTerrainInfo();
++    wmTrip = {};
+ 
+     if (fileReadBool(stream, &gDidMeetFrankHorrigan) == -1) return -1;
+     if (fileReadInt32Enum<City>(stream, &(wmGenData.currentAreaId)) == -1) return -1;
+@@ -3540,6 +3554,335 @@ void wmWorldMap()
+     wmWorldMapFunc(0);
+ }
+ 
++// Flip: known places by button. The D-pad goes through them in the order of
++// the town list. A starts the trip or goes in, Y goes in away from any town,
++// B stops on the road. Moving the pointer hands A back to clicks.
++class WorldMapNav {
++public:
++    WorldMapNav()
++    {
++        flipNavOpen(FlipNavKind::WorldMap);
++        flipNavSetPolling(true);
++        if (!flipPadActive()) return;
++        mouseGetPosition(&pointer.x, &pointer.y);
++        walking = wmGenData.isWalking;
++        if (walking) {
++            wmTrip = { true, { wmGenData.walkDestinationX, wmGenData.walkDestinationY } };
++            place = placeAt(wmTrip.goal);
++        } else if (row(wmGenData.currentAreaId) != -1) {
++            place = wmGenData.currentAreaId;
++            wmTrip.open = false; // called there on the way
++        } else {
++            place = wmTrip.open ? placeAt(wmTrip.goal) : nearest();
++        }
++        const SDL_Point view = framed();
++        wmWorldOffsetX = view.x;
++        wmWorldOffsetY = view.y;
++        revealRow();
++        wmInterfaceRefresh();
++        publish();
++    }
++
++    ~WorldMapNav() { flipNavClose(); }
++    WorldMapNav(const WorldMapNav&) = delete;
++    WorldMapNav& operator=(const WorldMapNav&) = delete;
++
++    // Handles this poll's button. True to go in where the party is.
++    bool take(int keyCode)
++    {
++        const FlipNavCmd cmd = flipNavTake();
++        if (keyCode != -1) gliding = false; // scrolled or centered by hand
++        if (cmd == FlipNavCmd::None) return false;
++        if (cmd == FlipNavCmd::Pointer) {
++            buttons = gliding = false;
++            return false;
++        }
++        if (wmGenData.isWalking) {
++            if (cmd == FlipNavCmd::Cancel) stop();
++            else buttons = true;
++            return false;
++        }
++        switch (cmd) {
++        case FlipNavCmd::Activate:
++            buttons = true;
++            gliding = true;
++            break;
++        case FlipNavCmd::Up: select(-1); break;
++        case FlipNavCmd::Down: select(1); break;
++        case FlipNavCmd::Left: select(-wmTabsWholeRows()); break;
++        case FlipNavCmd::Right: select(wmTabsWholeRows()); break;
++        case FlipNavCmd::Cancel: buttons = false; break;
++        case FlipNavCmd::Secondary: return atUnlisted();
++        case FlipNavCmd::Primary:
++            if (arrived()) return true;
++            if (const auto to = goal()) wmPartyInitWalking(to->x, to->y);
++            break;
++        default: break;
++        }
++        return false;
++    }
++
++    // Once a frame, after the party moved.
++    void update()
++    {
++        if (!flipPadActive()) return;
++        SDL_Point now;
++        mouseGetPosition(&now.x, &now.y);
++        if (now.x != pointer.x || now.y != pointer.y) buttons = false;
++        pointer = now;
++
++        if (wmGenData.isWalking) {
++            const bool elsewhere = wmTrip.goal.x != wmGenData.walkDestinationX || wmTrip.goal.y != wmGenData.walkDestinationY;
++            wmTrip = { true, { wmGenData.walkDestinationX, wmGenData.walkDestinationY } };
++            if (!walking || elsewhere) {
++                // Also a trip that began with a click: B can stop it now.
++                buttons = gliding = true;
++                place = placeAt(wmTrip.goal);
++                revealRow();
++            }
++        } else if (walking) {
++            if (reached(wmTrip.goal)) wmTrip.open = false;
++        }
++        walking = wmGenData.isWalking;
++        glide();
++        publish();
++    }
++
++private:
++    bool buttons = true; // A is for the selected place, not the pointer
++    bool gliding = false; // the map is on its way to framed()
++    bool walking = false; // at the last update
++    SDL_Point pointer {};
++    City place = CITY_INVALID; // or the trip's goal, away from any place
++
++    static int row(City area)
++    {
++        for (int i = 0; i < wmLabelCount; i++) {
++            if (wmLabelList[i] == area) return i;
++        }
++        return -1;
++    }
++
++    static SDL_Point party() { return { wmGenData.worldPosX, wmGenData.worldPosY }; }
++
++    static SDL_Point mark(City area)
++    {
++        SDL_Point at;
++        wmAreaGetMarkWorldPos(&wmAreaInfoList[area], &at.x, &at.y);
++        return at;
++    }
++
++    static bool reached(SDL_Point at) { return at.x == wmGenData.worldPosX && at.y == wmGenData.worldPosY; }
++
++    static City placeAt(SDL_Point at)
++    {
++        for (int i = 0; i < wmLabelCount; i++) {
++            const City area = static_cast<City>(wmLabelList[i]);
++            const SDL_Point known = mark(area);
++            if (known.x == at.x && known.y == at.y) return area;
++        }
++        City area;
++        wmMatchWorldPosToArea(at.x, at.y, &area);
++        return row(area) == -1 ? CITY_INVALID : area;
++    }
++
++    static City nearest()
++    {
++        City best = CITY_INVALID;
++        int least = 0;
++        for (int i = 0; i < wmLabelCount; i++) {
++            const City area = static_cast<City>(wmLabelList[i]);
++            const SDL_Point at = mark(area);
++            const int distance = std::max(abs(at.x - wmGenData.worldPosX), abs(at.y - wmGenData.worldPosY));
++            if (best != CITY_INVALID && distance >= least) continue;
++            best = area;
++            least = distance;
++        }
++        return best;
++    }
++
++    std::optional<SDL_Point> goal() const
++    {
++        if (place != CITY_INVALID && !wmGenData.isWalking) return mark(place);
++        if (wmTrip.open) return wmTrip.goal;
++        return std::nullopt;
++    }
++
++    // At the selected place. Its circle is enough, as for the game.
++    bool arrived() const
++    {
++        return place != CITY_INVALID && (place == wmGenData.currentAreaId || reached(mark(place)));
++    }
++
++    // The open country, or a place that isn't in the town list.
++    static bool atUnlisted() { return row(wmGenData.currentAreaId) == -1; }
++
++    void select(int by)
++    {
++        const int next = assist::placeStep(row(place), wmLabelCount, by);
++        if (next == -1) return;
++        place = static_cast<City>(wmLabelList[next]);
++        gliding = true;
++        revealRow();
++    }
++
++    void stop()
++    {
++        wmClearPartyWalking();
++        wmGenData.walkDistance = 0;
++        wmMatchWorldPosToArea(wmGenData.worldPosX, wmGenData.worldPosY, &(wmGenData.currentAreaId));
++        wmInterfaceRefresh();
++    }
++
++    // Scroll the town list as little as possible to show the selected one.
++    void revealRow() const
++    {
++        const int index = row(place);
++        if (index == -1 || wmGenData.tabsScrollingDelta != 0) return;
++        const int top = index * WM_TOWN_LIST_SLOT_HEIGHT;
++        const int bottom = top - (wmTabsWholeRows() - 1) * WM_TOWN_LIST_SLOT_HEIGHT;
++        const int offset = std::min(std::clamp(wmGenData.tabsOffsetY, bottom, top), wmTabsScrollLimit());
++        wmGenData.tabsOffsetY = wmGenData.oldTabsOffsetY = std::max(offset, 0);
++        wmRefreshInterfaceOverlay(true);
++    }
++
++    // Both ends of the trip when they fit, otherwise the party on the road and
++    // the selected place before. The strip covers the bottom of the map.
++    SDL_Point framed() const
++    {
++        constexpr int margin = 40;
++        const SDL_Point view { worldmapLayout.viewWidth(), worldmapLayout.viewHeight() - kStripHeight };
++        const SDL_Point from = party(), to = goal().value_or(from);
++        SDL_Point middle = wmGenData.isWalking ? from : to;
++        if (assist::tripFits(from, to, view, margin)) middle = { (from.x + to.x) / 2, (from.y + to.y) / 2 };
++        return { std::clamp(middle.x - view.x / 2, 0, wmGenData.viewportMaxX),
++            std::clamp(middle.y - view.y / 2, 0, wmGenData.viewportMaxY) };
++    }
++
++    void glide()
++    {
++        if (!gliding) return;
++        const SDL_Point to = framed();
++        gliding = wmWorldOffsetX != to.x || wmWorldOffsetY != to.y;
++        if (!gliding) return;
++        wmWorldOffsetX = assist::glideStep(wmWorldOffsetX, to.x);
++        wmWorldOffsetY = assist::glideStep(wmWorldOffsetY, to.y);
++        wmInterfaceRefresh();
++    }
++
++    // How long the trip takes if nobody gets in the way.
++    void measure()
++    {
++        const SDL_Point from = party(), to = goal().value_or(from);
++        if (measured && from.x == start.x && from.y == start.y && to.x == end.x && to.y == end.y) return;
++        measured = true;
++        start = from;
++        end = to;
++        int steps = 1;
++        if (wmGenData.isInCar) {
++            // As in wmWorldMapFunc().
++            steps = 4;
++            if (gameGetGlobalVar(GVAR_CAR_BLOWER)) steps += 1;
++            if (gameGetGlobalVar(GVAR_NEW_RENO_CAR_UPGRADE)) steps += 1;
++            if (gameGetGlobalVar(GVAR_NEW_RENO_SUPER_CAR)) steps += 3;
++        }
++        const auto difficulty = [](SDL_Point at) {
++            SubtileInfo* subtile;
++            wmFindCurSubTileFromPos(at.x, at.y, &subtile);
++            return wmTerrainTypeList[subtile->terrain].difficulty;
++        };
++        const auto blocked = [](SDL_Point at) { return wmWorldPosInvalid(at.x, at.y); };
++        const int updates = assist::tripUpdates(from, to, steps, difficulty, blocked);
++        clear = updates >= 0;
++        const double ticks = 18000.0 * (1.0 - perkGetRank(gDude, PERK_PATHFINDER) * 0.25) * gScriptWorldMapMulti;
++        if (clear) assist::tripTime(time, sizeof(time), updates * ticks / GAME_TIME_TICKS_PER_HOUR);
++        else snprintf(time, sizeof(time), "way blocked");
++    }
++
++    void publish()
++    {
++        FlipNavState s;
++        s.kind = FlipNavKind::WorldMap;
++        s.active = buttons;
++        char name[40] = "";
++        if (place != CITY_INVALID) {
++            char title[40] = "";
++            wmGetAreaName(&wmAreaInfoList[place], title);
++            title[sizeof(title) - 1] = '\0';
++            assist::targetName(name, sizeof(name), title);
++        } else {
++            strcpy(name, wmGenData.isWalking ? "marked spot" : goal() ? "Marked spot"
++                    : wmGenData.currentAreaId == CITY_INVALID ? "Wasteland" : "Unknown place");
++        }
++
++        if (wmGenData.isWalking) {
++            snprintf(s.title, sizeof(s.title), "To %s", name);
++            strcpy(s.bLabel, "Stop");
++        } else {
++            snprintf(s.title, sizeof(s.title), "%s", name);
++            s.showTabs = wmLabelCount > 1;
++            if (arrived()) {
++                strcpy(s.aLabel, "Enter");
++                strcpy(s.subText, "You're here");
++            } else {
++                if (goal()) strcpy(s.aLabel, wmTrip.open && goalIsTrip() ? "Go on" : "Go");
++                if (atUnlisted()) strcpy(s.yLabel, "Explore");
++            }
++            strcpy(s.bLabel, "Pointer");
++        }
++        if (goal() && !arrived()) {
++            measure();
++            snprintf(s.subText, sizeof(s.subText), "%s", time);
++            s.warnTone = !clear;
++        }
++        frame(s);
++        flipNavSetState(s);
++    }
++
++    bool goalIsTrip() const
++    {
++        const auto to = goal();
++        return to && to->x == wmTrip.goal.x && to->y == wmTrip.goal.y;
++    }
++
++    // What to outline: the place on the map and its row in the town list.
++    void frame(FlipNavState& s) const
++    {
++        Rect window;
++        windowGetRect(wmBkWin, &window);
++        const SDL_Rect view { WM_VIEW_X, WM_VIEW_Y, worldmapLayout.viewWidth(), worldmapLayout.viewHeight() };
++        const SDL_Rect list { worldmapLayout.listX() + 3, WM_TOWN_LIST_Y, WM_TOWN_LIST_WIDTH - 6, worldmapLayout.listHeight() };
++        SDL_Rect at {};
++        if (place != CITY_INVALID) {
++            const CityInfo& city = wmAreaInfoList[place];
++            const FrmImage& circle = wmSphereData[city.size].frmImage;
++            at = { city.x - wmWorldOffsetX - 4, city.y - wmWorldOffsetY - 4, circle.getWidth() + 8, circle.getHeight() + 8 };
++        } else if (const auto to = goal()) {
++            at = { to->x - wmWorldOffsetX + WM_VIEW_X - 10, to->y - wmWorldOffsetY + WM_VIEW_Y - 10, 21, 21 };
++        }
++        // Only once its middle is in view, not a sliver at the edge.
++        const SDL_Point middle { at.x + at.w / 2, at.y + at.h / 2 };
++        if (SDL_PointInRect(&middle, &view) && SDL_IntersectRect(&at, &view, &s.focusRect)) {
++            s.focusRect.x += window.left;
++            s.focusRect.y += window.top;
++        } else {
++            s.focusRect = {};
++        }
++        const int index = row(place);
++        if (index == -1) return;
++        at = { list.x, WM_TOWN_LIST_Y + index * WM_TOWN_LIST_SLOT_HEIGHT - wmGenData.tabsOffsetY, list.w, WM_TOWN_LIST_SLOT_HEIGHT };
++        if (!SDL_IntersectRect(&at, &list, &s.paneRect)) return;
++        s.paneRect.x += window.left;
++        s.paneRect.y += window.top;
++    }
++
++    static constexpr int kStripHeight = 64;
++    bool measured = false;
++    bool clear = true;
++    SDL_Point start {}, end {}; // of the measured trip
++    char time[24] = "";
++};
++
+ // 0x4BFE10 wmWorldMapFunc
+ static int wmWorldMapFunc(int a1)
+ {
+@@ -3562,8 +3905,10 @@ static int wmWorldMapFunc(int a1)
+     wmResetTerrainInfo();
+     wmLastTravelTick = getTicks();
+ 
++    WorldMapNav nav;
+     while (true) {
+         int keyCode = inputGetInput();
++        const bool enterHere = nav.take(keyCode);
+ 
+         // SFALL: WorldmapLoopHook.
+         sfall_gl_scr_process_worldmap();
+@@ -3723,12 +4068,12 @@ static int wmWorldMapFunc(int a1)
+             }
+         }
+ 
+-        if ((mouseEvent & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None) {
+-            if (mousePressed) {
++        if ((mouseEvent & MouseButtonEvent::LeftButtonUp) != MouseButtonEvent::None || enterHere) {
++            if (mousePressed || enterHere) {
+                 mousePressed = false;
+                 wmInterfaceRefresh();
+ 
+-                if (abs(wmGenData.worldPosX - worldX) < 5 && abs(wmGenData.worldPosY - worldY) < 5) {
++                if (enterHere || (abs(wmGenData.worldPosX - worldX) < 5 && abs(wmGenData.worldPosY - worldY) < 5)) {
+                     if (wmGenData.currentAreaId != CITY_INVALID) {
+                         CityInfo* city = &(wmAreaInfoList[wmGenData.currentAreaId]);
+                         if (city->visitedState == VisitedState::Visited && city->mapFid != -1) {
+@@ -3871,6 +4216,7 @@ static int wmWorldMapFunc(int a1)
+             break;
+         }
+ 
++        nav.update();
+         renderFpsCounter();
+         scheduler.finishUpdate();
+     }
+@@ -5677,6 +6023,12 @@ static void wmMouseBkProc()
+     int y;
+     mouseGetPosition(&x, &y);
+ 
++    // Flip: a pointer left at the edge mustn't pull the map away from the
++    // place picked by button.
++    if (flipNavActive()) {
++        x = y = 1;
++    }
++
+     int dx = 0;
+     if (x == screenGetWidth() - 1) {
+         dx = 1;
+@@ -6853,9 +7205,14 @@ static int wmTownMapFunc(Map* mapIdxPtr)
+     }
+ 
+     CityInfo* city = &(wmAreaInfoList[wmGenData.currentAreaId]);
++    FlipNavPollGuard worldMap(false);
++    FlipButtonPicker picker(FlipPickerKind::TownMap, flipNavActive());
++    for (int index = 0; index < city->entrancesLength; index++) {
++        picker.addButton(wmBkWin, wmTownMapButtonId[index]);
++    }
+ 
+     for (;;) {
+-        int keyCode = inputGetInput();
++        int keyCode = picker.poll();
+         if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
+             showQuitConfirmationDialog();
+         }
+@@ -7551,6 +7908,13 @@ static void wmRunLocalMapEnterHook(Map* mapIdxPtr)
+     }
+ }
+ 
++int wmLoadLocalMap()
++{
++    Map map = MAP_FIRST;
++    wmRunLocalMapEnterHook(&map);
++    return mapLoadById(map);
++}
++
+ // 0x4C5804 wmAreaFindFirstValidMap
+ static int wmAreaFindFirstValidMap(Map* mapIdxPtr, MapElevation* elevationPtr, int* tilePtr, Rotation* rotationPtr)
+ {
+@@ -7756,4 +8120,16 @@ void wmForceEncounter(Map map, EncounterFlag flags)
+     }
+ }
+ 
++std::optional<SDL_Point> wmTripGoal()
++{
++    if (!wmTrip.open) return std::nullopt;
++    return wmTrip.goal;
++}
++
++void wmTripRemember(SDL_Point goal)
++{
++    if (goal.x < 0 || goal.y < 0 || !wmSubtileCoordsValid(goal.x / WM_SUBTILE_SIZE, goal.y / WM_SUBTILE_SIZE)) return;
++    wmTrip = { true, goal };
++}
++
+ } // namespace fallout

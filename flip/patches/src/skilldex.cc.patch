@@ -1,0 +1,85 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-21
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/skilldex.cc b/src/skilldex.cc
+index de3e70b8c9c84372b2b10b1d8162c6ecf5cd0d90..738c2f78511bca8c3c6f284ac49d4c0118c72be3 100644
+--- a/src/skilldex.cc
++++ b/src/skilldex.cc
+@@ -3,11 +3,14 @@
+ #include <stdio.h>
+ #include <string.h>
+ 
++#include <algorithm>
++
+ #include "art.h"
+ #include "color.h"
+ #include "cycle.h"
+ #include "debug.h"
+ #include "draw.h"
++#include "flip_pad.h"
+ #include "game.h"
+ #include "game_mouse.h"
+ #include "game_sound.h"
+@@ -107,6 +110,9 @@ static int gSkilldexWindowOldFont;
+ 
+ static FrmImage _skilldexFrmImages[SKILLDEX_FRM_COUNT];
+ 
++// Flip D-pad picker over the skill buttons (screen coordinates).
++static FlipPicker gSkilldexFlipPicker;
++
+ // skilldex_select
+ // 0x4ABFD0 skilldex_select
+ SkilldexRC skilldexOpen()
+@@ -119,10 +125,16 @@ SkilldexRC skilldexOpen()
+     }
+ 
+     touch_set_touchscreen_mode(true);
++    flipPickerOpen(gSkilldexFlipPicker);
+ 
+     SkilldexRC rc = SKILLDEX_RC_ERROR;
+     while (rc == SKILLDEX_RC_ERROR) {
+         int keyCode = inputGetInput();
++        if (keyCode == -1) {
++            const int pick = flipPickerTake();
++            if (pick >= 0 && pick < SKILLDEX_SKILL_COUNT) keyCode = 501 + pick;
++            else if (pick == kFlipPickCancel) keyCode = KEY_ESCAPE;
++        }
+ 
+         // SFALL: Close with 'S'.
+         if (keyCode == KEY_ESCAPE || keyCode == KEY_UPPERCASE_S || keyCode == KEY_LOWERCASE_S || keyCode == 500 || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+@@ -137,6 +149,8 @@ SkilldexRC skilldexOpen()
+         scheduler.finishUpdate();
+     }
+ 
++    flipPickerClose();
++
+     if (rc != SKILLDEX_RC_CANCELED) {
+         inputBlockForTocks(1000 / 9);
+     }
+@@ -326,6 +340,12 @@ static int skilldexWindowInit()
+ 
+     int buttonY = 45;
+     int nameY = ((_skilldexFrmImages[SKILLDEX_FRM_BUTTON_OFF].getHeight() - lineHeight) / 2) + 1;
++    gSkilldexFlipPicker = {};
++    gSkilldexFlipPicker.kind = FlipPickerKind::Skilldex;
++    gSkilldexFlipPicker.count = std::min(static_cast<int>(SKILLDEX_SKILL_COUNT), kFlipPickerCapacity);
++    gSkilldexFlipPicker.rows = gSkilldexFlipPicker.count;
++    gSkilldexFlipPicker.window = { skilldexWindowX, skilldexWindowY,
++        _skilldexFrmImages[SKILLDEX_FRM_BACKGROUND].getWidth(), _skilldexFrmImages[SKILLDEX_FRM_BACKGROUND].getHeight() };
+     for (int index = 0; index < SKILLDEX_SKILL_COUNT; index++) {
+         char name[MESSAGE_LIST_ITEM_FIELD_MAX_SIZE];
+         stringCopy(name, getmsg(&gSkilldexMessageList, &gSkilldexMessageListItem, 102 + index));
+@@ -363,6 +383,12 @@ static int skilldexWindowInit()
+         if (btn != -1) {
+             buttonSetCallbacks(btn, _gsound_lrg_butt_press, _gsound_lrg_butt_release);
+         }
++        if (index < kFlipPickerCapacity) {
++            gSkilldexFlipPicker.rect[index] = { skilldexWindowX + 15, skilldexWindowY + buttonY,
++                _skilldexFrmImages[SKILLDEX_FRM_BUTTON_OFF].getWidth(), _skilldexFrmImages[SKILLDEX_FRM_BUTTON_OFF].getHeight() };
++            snprintf(gSkilldexFlipPicker.name[index], sizeof(gSkilldexFlipPicker.name[index]), "%s", name);
++            gSkilldexFlipPicker.value[index] = -1;
++        }
+ 
+         buttonY += 36;
+     }

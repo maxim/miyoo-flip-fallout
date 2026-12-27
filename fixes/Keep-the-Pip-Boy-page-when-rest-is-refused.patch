@@ -1,0 +1,69 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:32:22 -0500
+Subject: [PATCH] Keep the Pip-Boy page when rest is refused
+
+Trying to rest where it was forbidden stopped holodisk narration
+and reset page numbers even though the old page stayed visible.
+A click could then select a different entry.
+
+Reset only the tab being opened and stop narration on a successful
+switch. Treat the opening logo as having no active tab so a page
+key can't act on an earlier selection.
+
+diff --git a/src/pipboy.cc b/src/pipboy.cc
+index cdbf9996fe764460915c7591937e6f817e34a900..42712cf87306605566d616f55b68d70a74559619 100644
+--- a/src/pipboy.cc
++++ b/src/pipboy.cc
+@@ -565,6 +565,11 @@ int pipboyOpen(PipboyOpenIntent intent)
+     mouseGetPositionInWindow(gPipboyWindow, &gPipboyPreviousMouseX, &gPipboyPreviousMouseY);
+     gPipboyLastEventTimestamp = getTicks();
+ 
++    constexpr int kPipLogo = -1;
++    constexpr int kPipStatus = 0;
++    constexpr int kPipMaps = 1;
++    constexpr int kPipTabButton = 500;
++    gPipboyTab = kPipLogo;
+     while (true) {
+         int keyCode = inputGetInput();
+ 
+@@ -605,22 +610,24 @@ int pipboyOpen(PipboyOpenIntent intent)
+             // (alarm clock in particular) can fallback if something goes wrong.
+             gPipboyPrevTab = gPipboyTab;
+ 
+-            // Switching tabs leaves the holodisk, so stop its narration.
+-            pipboySoundStop();
+-
+-            gPipboyTab = keyCode - 500;
+-            _view_page_automap_main = 0; // ensures button click to automaps renders first page
+-            _view_page_quest = 0; // ensures button click to status renders first page
+-            _view_page_holodisk = 0; // ensures button click to status renders first page
++            gPipboyTab = keyCode - kPipTabButton;
++            // A rejected alarm must leave the previous page intact.
++            if (gPipboyTab == kPipStatus) {
++                _view_page_quest = _view_page_holodisk = 0;
++            }
++            if (gPipboyTab == kPipMaps) _view_page_automap_main = 0;
+             _PipFnctn[gPipboyTab](1024);
+-        } else if (keyCode >= 505 && keyCode <= 527) {
+-            _PipFnctn[gPipboyTab](keyCode - 506);
+-        } else if (keyCode == 528) {
+-            _PipFnctn[gPipboyTab](1025);
+-        } else if (keyCode == KEY_PAGE_DOWN) {
+-            _PipFnctn[gPipboyTab](1026);
+-        } else if (keyCode == KEY_PAGE_UP) {
+-            _PipFnctn[gPipboyTab](1027);
++            if (gPipboyTab == keyCode - kPipTabButton) {
++                pipboySoundStop();
++            }
++        } else if (gPipboyTab != kPipLogo) {
++            if (keyCode >= 505 && keyCode <= 527) {
++                _PipFnctn[gPipboyTab](keyCode - 506);
++            } else if (keyCode == 528) {
++                _PipFnctn[gPipboyTab](1025);
++            } else if (keyCode == KEY_PAGE_DOWN || keyCode == KEY_PAGE_UP) {
++                _PipFnctn[gPipboyTab](keyCode == KEY_PAGE_DOWN ? 1026 : 1027);
++            }
+         }
+ 
+         if (_proc_bail_flag) {

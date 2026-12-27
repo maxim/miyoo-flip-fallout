@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:26:59 -0500
+Subject: [PATCH] Handle open bags when taking all loot
+
+Take All checked the carrying capacity of the open bag instead of
+the character. A bag open on the other side could move with the
+loot but remain visible in the target pane.
+
+Give the loot to the character and return the target pane to the
+top of its inventory before redrawing it.
+
+diff --git a/src/inventory.cc b/src/inventory.cc
+index ab582baf795998be7aad4d88e0bbe0b1e4447deb..3047b82b78b1363ddb49916179189103e6970f38 100644
+--- a/src/inventory.cc
++++ b/src/inventory.cc
+@@ -1326,6 +1326,14 @@ static FrmId getTargetDisplayFrmId()
+     return buildPartyDisplayFrmId();
+ }
+ 
++static void resetTargetStack(Object* target)
++{
++    _target_curr_stack = 0;
++    _target_pud = &target->data.inventory;
++    _target_stack[0] = target;
++    _target_stack_offset[0] = 0;
++}
++
+ static void setLootTarget(Object* target, Object* hiddenBox)
+ {
+     assert(target != nullptr);
+@@ -1345,10 +1353,7 @@ static void setLootTarget(Object* target, Object* hiddenBox)
+     }
+ 
+     partyBaseTarget = target;
+-    _target_pud = &(target->data.inventory);
+-    _target_curr_stack = 0;
+-    _target_stack[0] = target;
+-    _target_stack_offset[0] = 0;
++    resetTargetStack(target);
+     gInventoryWindowDudeRotationTimestamp = 0;
+ }
+ 
+@@ -5115,13 +5120,15 @@ int inventoryOpenLooting(Object* looter, Object* target)
+                 if (takeAllShortcut) {
+                     soundPlayFile("ib1p1xx1");
+                 }
+-                int maxCarryWeight = critterGetStat(_inven_dude, STAT_CARRY_WEIGHT);
+-                int currentWeight = objectGetInventoryWeight(_inven_dude);
++                Object* recipient = _stack[0];
++                int maxCarryWeight = critterGetStat(recipient, STAT_CARRY_WEIGHT);
++                int currentWeight = objectGetInventoryWeight(recipient);
+                 int newInventoryWeight = objectGetInventoryWeight(target);
+                 if (newInventoryWeight <= maxCarryWeight - currentWeight) {
+-                    itemMoveAll(target, _inven_dude);
+-                    _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_LOOT);
+-                    _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_LOOT);
++                    itemMoveAll(target, recipient);
++                    // Take All moves even the bag the target pane was inside.
++                    resetTargetStack(target);
++                    refreshAfterTargetChange();
+                 } else {
+                     // Sorry, you cannot carry that much.
+                     messageListItem.num = 31;
+@@ -5917,11 +5924,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
+     gBartererTableInventory = &(bartererTable->data.inventory);
+ 
+     gInventoryBarterBackgroundWindow = win;
+-    _target_curr_stack = 0;
+-    _target_pud = &(barterer->data.inventory);
+-
+-    _target_stack[0] = barterer;
+-    _target_stack_offset[0] = 0;
++    resetTargetStack(barterer);
+ 
+     Object* const playerObj = _inven_dude;
+     const FrmId savedDudeFrmId = gInventoryWindowDudeFrmId;

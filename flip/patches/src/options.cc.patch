@@ -1,0 +1,73 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-22
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/options.cc b/src/options.cc
+index 8fc95b5cb055a53a20d6b945f6d96c536feed785..4ae7adb66eea0ccfedf7a7295497d94ea73c89c6 100644
+--- a/src/options.cc
++++ b/src/options.cc
+@@ -9,6 +9,7 @@
+ #include "game_mouse.h"
+ #include "game_sound.h"
+ #include "graph_lib.h"
++#include "flip_pad.h"
+ #include "input.h"
+ #include "kb.h"
+ #include "loadsave.h"
+@@ -49,7 +50,7 @@ typedef enum OptionsWindowFrm {
+     OPTIONS_WINDOW_FRM_COUNT,
+ } OptionsWindowFrm;
+ 
+-static int optionsWindowInit();
++static int optionsWindowInit(FlipButtonPicker& picker);
+ static int optionsWindowFree();
+ static void optionsWindowCleanup(bool restoreWorldState);
+ static void _ShadeScreen(bool preserveWorldState);
+@@ -128,7 +129,8 @@ int showOptions()
+ {
+     ScopedGameMode gm(GameMode::kOptions);
+ 
+-    if (optionsWindowInit() == -1) {
++    FlipButtonPicker picker(FlipPickerKind::Options);
++    if (optionsWindowInit(picker) == -1) {
+         debugPrint("\nOPTION MENU: Error loading option dialog data!\n");
+         return -1;
+     }
+@@ -137,7 +139,7 @@ int showOptions()
+ 
+     int rc = -1;
+     while (rc == -1) {
+-        int keyCode = inputGetInput();
++        int keyCode = picker.poll();
+ 
+         if (keyCode == KEY_ESCAPE || keyCode == OPTIONS_MENU_BUTTON_DONE || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+             rc = 0;
+@@ -216,7 +218,7 @@ int showOptions()
+ }
+ 
+ // 0x48FE14 OptnStart
+-static int optionsWindowInit()
++static int optionsWindowInit(FlipButtonPicker& picker)
+ {
+     int optionsWindowX = 0;
+     int optionsWindowY = 0;
+@@ -343,6 +345,7 @@ static int optionsWindowInit()
+             nullptr,
+             BUTTON_FLAG_TRANSPARENT);
+         if (btn != -1) {
++            picker.addButton(optionsWindow, btn);
+             buttonSetCallbacks(btn, _gsound_lrg_butt_press, _gsound_lrg_butt_release);
+         }
+ 
+@@ -530,9 +533,10 @@ int showPause(bool preserveWorldState)
+ 
+     windowRefresh(window);
+ 
++    FlipKeyScope pauseKeys(FlipKeyKind::ConfirmOk);
+     bool done = false;
+     while (!done) {
+-        int keyCode = inputGetInput();
++        int keyCode = pauseKeys.poll();
+         switch (keyCode) {
+         case KEY_PLUS:
+         case KEY_EQUAL:

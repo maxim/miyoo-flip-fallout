@@ -1,0 +1,30 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/worldmap.h b/src/worldmap.h
+index 54c8c1857828fb7229ea79c16482c262cc137a45..c631b8d088bf89902fb33b9c01b55e6f9551e89b 100644
+--- a/src/worldmap.h
++++ b/src/worldmap.h
+@@ -6,6 +6,9 @@
+ #include "db.h"
+ #include "enums.h"
+ 
++#include <SDL.h>
++#include <optional>
++
+ namespace fallout {
+ 
+ #define CAR_FUEL_MAX (80000)
+@@ -373,6 +376,11 @@ bool wmMapPipboyActive();
+ int wmMapMarkVisited(Map mapIdx);
+ int wmMapMarkMapEntranceState(Map mapIdx, MapElevation elevation, int state);
+ void wmWorldMap();
++// As the player enters the map where the party stands on the road.
++int wmLoadLocalMap();
++// Where an unfinished trip leads, to go on after a power-off.
++std::optional<SDL_Point> wmTripGoal();
++void wmTripRemember(SDL_Point goal);
+ int wmCheckGameAreaEvents();
+ int wmSetupRandomEncounter();
+ bool wmEvalTileNumForPlacement(int tile);

@@ -1,0 +1,22 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-21
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/display_monitor.cc b/src/display_monitor.cc
+index b61331087d0cf4d517f1ebe73d48af261ded81f6..950205e8d86f9e9dbaaca94c312bb20dde1f6f2c 100644
+--- a/src/display_monitor.cc
++++ b/src/display_monitor.cc
+@@ -1,4 +1,5 @@
+ #include "display_monitor.h"
++#include "flip_pad.h"
+ 
+ #include <string.h>
+ 
+@@ -237,6 +238,7 @@ void displayMonitorAddMessage(const char* str)
+ 
+     // SFALL
+     consoleFileAddMessage(str);
++    flipToastAdd(str);
+ 
+     int oldFont = fontGetCurrent();
+     fontSetCurrent(DISPLAY_MONITOR_FONT);

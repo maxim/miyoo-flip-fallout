@@ -1,0 +1,17 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/endgame.cc b/src/endgame.cc
+index a7efa010ea142a6d585ea4a2a71844d41c63b0b2..2a92e114034158f55d3da3b840271771f7f93ddb 100644
+--- a/src/endgame.cc
++++ b/src/endgame.cc
+@@ -331,7 +331,7 @@ static int endgameEndingHandleContinuePlaying()
+     messageListItem.num = 30;
+     if (messageListGetItem(&gMiscMessageList, &messageListItem)) {
+         rc = showDialogBox(messageListItem.text, nullptr, 0, 169, 117, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::YesNoButtons);
+-        if (rc == 0) {
++        if (rc == 0 && _game_user_wants_to_quit != GAME_QUIT_REQUEST_PLACE) {
+             _game_user_wants_to_quit = GAME_QUIT_REQUEST_MAIN_MENU;
+         }
+     } else {

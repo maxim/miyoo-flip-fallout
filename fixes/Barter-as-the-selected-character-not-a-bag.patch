@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:26:59 -0500
+Subject: [PATCH] Barter as the selected character, not a bag
+
+Making an offer with a bag open passed the bag to the carry weight
+check as if it were a character. The displayed totals and suggested
+payment also used the player even when trading as a companion.
+
+Use the character at the root of the inventory for all three.
+
+diff --git a/src/inventory.cc b/src/inventory.cc
+index c8dc1363aae71fde1d35400cd9463abf5e3cf055..ab582baf795998be7aad4d88e0bbe0b1e4447deb 100644
+--- a/src/inventory.cc
++++ b/src/inventory.cc
+@@ -5600,7 +5600,7 @@ static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer
+     int suggestedValue = 1;
+     if (ProtoId(item) == ItemProtoTypeId::Money && !gGameDialogSpeakerIsPartyMember) {
+         // Calculate change money automatically
+-        auto [totalCostNpc, totalCostPlayer] = barterComputeTablesValue(gDude, _target_stack[0]);
++        auto [totalCostNpc, totalCostPlayer] = barterComputeTablesValue(_stack[0], _target_stack[0]);
+         // Actor's balance: negative - the actor must add money to balance the tables and vice versa
+         int balance = fromPlayer ? totalCostPlayer - totalCostNpc : totalCostNpc - totalCostPlayer;
+ 
+@@ -5777,8 +5777,8 @@ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable,
+     int rectHeight = fontGetLineHeight() + INVENTORY_SLOT_HEIGHT * gInventorySlotsCount;
+ 
+     auto [requestValue, offerValue] = gGameDialogSpeakerIsPartyMember
+-        ? barterComputeTablesWeight(gDude, _target_stack[0])
+-        : barterComputeTablesValue(gDude, _target_stack[0]);
++        ? barterComputeTablesWeight(_stack[0], _target_stack[0])
++        : barterComputeTablesValue(_stack[0], _target_stack[0]);
+ 
+     if (leftTable != nullptr) {
+         inventoryUpdateScrollButtons(playerTableScrollUpButton, playerTableScrollDownButton,
+@@ -6055,8 +6055,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
+         } else if (keyCode == KEY_LOWERCASE_M) {
+             // M == attempt offer
+             if (playerTable->data.inventory.length != 0 || gBartererTableObj->data.inventory.length != 0) {
+-                // TODO: inven_dude can potentially be a container (bag) which was opened during trade, but code inside barterAttemptTransaction assumes it's a critter; maybe remove this arg and access gDude always?
+-                if (barterAttemptTransaction(_inven_dude, playerTable, barterer, bartererTable) == 0) {
++                if (barterAttemptTransaction(_stack[0], playerTable, barterer, bartererTable) == 0) {
+                     _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, INVENTORY_WINDOW_TYPE_TRADE);
+                     _display_inventory(_stack_offset[_curr_stack], -1, INVENTORY_WINDOW_TYPE_TRADE);
+                     barterDisplayTables(win, playerTable, bartererTable, -1);

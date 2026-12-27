@@ -1,0 +1,76 @@
+#!/bin/bash
+# Build the engine for the Miyoo Flip, into out/. Then ./package puts the game with it.
+#   ./build                            download the engine, add our changes, build
+#   SOURCE=folder OUT=folder ./build   build the engine in that folder, as it is
+#
+# Needs Docker. CCACHE_DIR=folder keeps compiled files there, to share between builds.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+
+fail() { echo "$*" >&2; exit 1; }
+
+command -v docker > /dev/null || fail 'Install Docker first: https://docs.docker.com/get-started/get-docker/'
+docker info > /dev/null 2>&1 || fail "Docker isn't running, or you may not use it. Start it and try again."
+
+# Without SOURCE it's ours, and that starts over from the original every time.
+if [ -z "${SOURCE:-}" ]; then
+  "$here/prepare"
+  SOURCE=$here/engine
+fi
+[ -f "$SOURCE/CMakeLists.txt" ] || fail "There's no engine in $SOURCE"
+
+OUT=${OUT:-$here/out}
+work=$OUT-work
+ccache=${CCACHE_DIR:-$work/ccache}
+mkdir -p "$OUT" "$work" "$ccache"
+
+# Docker only takes full paths.
+SOURCE=$(cd "$SOURCE" && pwd)
+OUT=$(cd "$OUT" && pwd)
+work=$(cd "$work" && pwd)
+ccache=$(cd "$ccache" && pwd)
+
+# A changed Dockerfile gets a new name, so an old image is never used by mistake.
+image=miyoo-flip-fallout:$(cksum < "$here/Dockerfile" | cut -d ' ' -f 1)
+if ! docker image inspect "$image" > /dev/null 2>&1; then
+  echo 'Making the build image. This happens once.'
+  docker build --platform linux/arm64 -t "$image" - < "$here/Dockerfile"
+fi
+
+# Everything is downloaded by now, so the build itself runs without a network.
+docker run --rm -i --platform linux/arm64 --network none --user "$(id -u):$(id -g)" \
+  -v "$SOURCE:/src:ro" -v "$work:/build" -v "$OUT:/out" -v "$ccache:/ccache" \
+  -e CCACHE_DIR=/ccache -e HOME=/tmp -w /build \
+  "$image" bash -se <<'INSIDE'
+set -euo pipefail
+
+# CMake writes into the source folder, so it gets a copy. Only files whose
+# contents changed are copied, and so only those are compiled again.
+rsync -rc --delete --exclude=/.git --exclude=/src/platform/git_version.h /src/ ce/
+
+flags='-O2 -DNDEBUG -mtune=cortex-a55 -fno-strict-aliasing'
+cmake -S ce -B target -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_FLAGS_RELEASE="$flags" \
+  -DCMAKE_CXX_FLAGS_RELEASE="$flags" \
+  -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+  -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+  -DFALLOUT_VENDORED=OFF > /dev/null # SDL and zlib come with the Flip
+
+cmake --build target --target fallout2-ce ce-dat-tool
+
+strip -o /out/fallout2-ce target/fallout2-ce
+
+# The engine's data file, as its authors have it, and the tool that packs and unpacks such archives.
+cp target/ce-dat-tool /out/
+rm -f /out/ce.dat
+/out/ce-dat-tool create ce/files/ce.dat /out/ce.dat > /dev/null
+INSIDE
+
+# The licenses, the credits, and a notice that the engine is changed.
+rm -rf "$OUT/licenses"
+cp -R "$here/licenses" "$OUT/licenses"
+cp "$here/LICENSE" "$OUT/licenses/fallout2-ce.md"
+cp "$here/MODIFIED.txt" "$here/THIRD-PARTY.md" "$OUT/"
+
+echo "Built $OUT/fallout2-ce"

@@ -1,0 +1,143 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/loadsave.cc b/src/loadsave.cc
+index 8b58b5f87f487ac10bcb1e9fe76743d09fe9d4e4..d08de271e838ed4c46dffbff173a39336ec9eb8b 100644
+--- a/src/loadsave.cc
++++ b/src/loadsave.cc
+@@ -1,4 +1,5 @@
+ #include "loadsave.h"
++#include "flip_pad.h"
+ 
+ #include <assert.h>
+ #include <stdio.h>
+@@ -6,6 +7,7 @@
+ #include <time.h>
+ 
+ #include <algorithm>
++#include <utility>
+ 
+ #include "art.h"
+ #include "automap.h"
+@@ -204,6 +206,7 @@ static constexpr InterfaceFrmId kLoadSaveFrmIds[LOAD_SAVE_FRM_COUNT] = {
+ constexpr int saveLoadPages = 100;
+ constexpr int slotsPerPage = 10;
+ constexpr int saveLoadTotalSlots = saveLoadPages * slotsPerPage;
++constexpr int kPlaceSlot = saveLoadTotalSlots; // see lsgSavePlace
+ constexpr int kLoadSaveActionDone = 500;
+ constexpr int kLoadSaveFastPageStep = 10;
+ 
+@@ -303,7 +306,7 @@ static int _loadingMapId = -1;
+ static MessageList gLoadSaveMessageList;
+ 
+ // 0x613D30 LSData
+-static LoadSaveSlotData _LSData[saveLoadTotalSlots];
++static LoadSaveSlotData _LSData[saveLoadTotalSlots + 1]; // and the place
+ 
+ // 0x614280 LSstatus
+ static LoadSaveSlotState _LSstatus[saveLoadTotalSlots];
+@@ -655,10 +658,11 @@ int lsgSaveGame(LoadSaveMode mode)
+     doubleClickTick = getTicks();
+ 
+     int rc = -1;
++    FlipKeyScope slotKeys(FlipKeyKind::SaveLoad);
+     int doubleClickSlot = -1;
+     while (rc == -1) {
+         unsigned int tick = getTicks();
+-        int keyCode = inputGetInput();
++        int keyCode = slotKeys.poll();
+         bool selectionChanged = false;
+         LoadSaveScrollDirection scrollDirection = LoadSaveScrollDirection::None;
+ 
+@@ -1261,10 +1265,11 @@ int lsgLoadGame(LoadSaveMode mode)
+ 
+     int rc = -1;
+ 
++    FlipKeyScope slotKeys(FlipKeyKind::SaveLoad);
+     int doubleClickSlot = -1;
+     while (rc == -1) {
+         unsigned int time = getTicks();
+-        int keyCode = devAutoloadPending ? kLoadSaveActionDone : inputGetInput();
++        int keyCode = devAutoloadPending ? kLoadSaveActionDone : slotKeys.poll();
+         devAutoloadPending = false;
+         bool selectionChanged = false;
+         LoadSaveScrollDirection scrollDirection = LoadSaveScrollDirection::None;
+@@ -2032,7 +2037,7 @@ int mapIdBeingLoaded()
+ // 0x47DC68
+ static int lsgLoadGameInSlot(int slot)
+ {
+-    if (slot < 0 || slot >= saveLoadTotalSlots) {
++    if (slot < 0 || slot > kPlaceSlot) {
+         return -1;
+     }
+     assert(slot == _slot_cursor);
+@@ -2142,6 +2147,49 @@ static int lsgLoadGameInSlot(int slot)
+     return 0;
+ }
+ 
++namespace {
++// Selects the place's slot, and works as a quick save: without any messages.
++struct PlaceSlot {
++    int slot = std::exchange(_slot_cursor, kPlaceSlot);
++    bool quick = std::exchange(_quick_done, true);
++
++    PlaceSlot() { _patches = settings.system.master_patches_path.c_str(); }
++    ~PlaceSlot()
++    {
++        _slot_cursor = slot;
++        _quick_done = quick;
++    }
++    PlaceSlot(const PlaceSlot&) = delete;
++    PlaceSlot& operator=(const PlaceSlot&) = delete;
++};
++} // namespace
++
++bool lsgSavePlace()
++{
++    ScopedGameMode gm(GameMode::kSaveGame);
++    PlaceSlot place;
++    const MouseCursorType cursor = gameMouseGetCursor();
++
++    strcpy(_LSData[kPlaceSlot].description, "Place");
++    _snapshotBuf = nullptr;
++    const bool saved = _QuickSnapShot() == 1 && lsgPerformSaveGame() != -1;
++    if (_snapshotBuf != nullptr) {
++        internal_free(_snapshot);
++    }
++
++    gameMouseSetCursor(cursor);
++    return saved;
++}
++
++bool lsgLoadPlace()
++{
++    ScopedGameMode gm(GameMode::kLoadGame);
++    PlaceSlot place;
++    const bool loaded = lsgLoadGameInSlot(kPlaceSlot) != -1;
++    gameMouseSetCursor(MOUSE_CURSOR_ARROW);
++    return loaded;
++}
++
+ // 0x47DF10
+ static int lsgSaveHeaderInSlot(int slot)
+ {
+@@ -2626,9 +2674,17 @@ static int _GetComment(int slot)
+     std::string cancelText = getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 105);
+     std::string title = getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 130);
+ 
++    // Flip: a new save starts with an editable name (place and day), so
++    // confirming twice saves. Occupied slots keep their own description and
++    // still ask before they are overwritten.
++    char defaultDescription[LOAD_SAVE_DESCRIPTION_LENGTH];
++    defaultDescription[0] = '\0';
++    if (_LSstatus[_slot_cursor] != LoadSaveSlotState::Occupied) {
++        flipDefaultSaveName(defaultDescription, sizeof(defaultDescription));
++    }
+     const char* currentDescription = (_LSstatus[_slot_cursor] == LoadSaveSlotState::Occupied)
+         ? _LSData[slot].description
+-        : "";
++        : defaultDescription;
+ 
+     const char* newDescription = showDescriptionInputDialog(
+         title.data(),

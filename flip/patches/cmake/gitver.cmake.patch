@@ -1,0 +1,18 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-27
+Subject: Changes for the Miyoo Flip
+
+diff --git a/cmake/gitver.cmake b/cmake/gitver.cmake
+index 0426e72c80d1e198f359d0774311e0763a5e97f9..f3b0084643964208bfe66c5b6ea55cc46485acab 100644
+--- a/cmake/gitver.cmake
++++ b/cmake/gitver.cmake
+@@ -72,6 +72,9 @@ endif()
+ # Define a variable for CI_BUILD
+ set(CI_BUILD 0)
+ 
++# The patched sources no longer match the upstream commit.
++set(HASH "modified")
++
+ # Create git_version.h file
+ configure_file(
+     ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/git_version.h.in

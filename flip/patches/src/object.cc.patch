@@ -1,0 +1,165 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/object.cc b/src/object.cc
+index c72dd48fcf0581935435cb4410710aa7d124fbf1..a8d5dc1f0ff8ba8b6ee6a58683c9df8bc489d21f 100644
+--- a/src/object.cc
++++ b/src/object.cc
+@@ -17,6 +17,7 @@
+ #include "critter.h"
+ #include "debug.h"
+ #include "draw.h"
++#include "flip_pad.h"
+ #include "game.h"
+ #include "game_mouse.h"
+ #include "item.h"
+@@ -835,6 +836,79 @@ int objectSaveAll(File* stream)
+     return 0;
+ }
+ 
++// Display only: setting Object::outline would change targeting, pickup hit
++// tests and serialized object data. Preserve combat, script and mouse outlines.
++static bool walkCandidate(Object* obj)
++{
++    if (obj == gDude || (obj->flags & OBJECT_HIDDEN) != OBJECT_NONE) return false;
++    const auto type = FrmId(obj).objectType();
++    return (type == OBJ_TYPE_ITEM || type == OBJ_TYPE_CRITTER)
++        && ProtoId(obj).valid() && ProtoId(obj).objectType() == type && tileIsValid(obj->tile);
++}
++
++static OutlineType walkOutline(Object* obj)
++{
++    if (artIsObjectTypeHidden(FrmId(obj).objectType())) return OUTLINE_TYPE_NONE;
++    // Do not light up objects behind walls. Unlike combat's blocked shot
++    // indicator, this is an exploration aid, not a motion sensor.
++    Object* obstacle = nullptr;
++    _make_straight_path_func(gDude, gDude->tile, obj->tile, nullptr, &obstacle, 16,
++        [](Object* from, int tile, MapElevation elevation) -> Object* {
++            return tileIsValid(tile) ? _obj_sight_blocking_at(from, tile, elevation) : from;
++        });
++    if (obstacle) return OUTLINE_TYPE_NONE;
++    if (ProtoId(obj).objectType() == OBJ_TYPE_ITEM) {
++        Proto* proto = nullptr;
++        if (protoGetProto(obj, &proto) == -1 || !proto) return OUTLINE_TYPE_NONE;
++        // Like CE's loot shortcut, include containers that suppress ordinary
++        // mouse highlighting (e.g. the skeleton outside Vault 13).
++        if (proto->item.type == ITEM_TYPE_CONTAINER) return OUTLINE_TYPE_BODY;
++        return (obj->flags & OBJECT_NO_HIGHLIGHT) == OBJECT_NONE ? OUTLINE_TYPE_ITEM : OUTLINE_TYPE_NONE;
++    }
++    if ((obj->flags & OBJECT_NO_HIGHLIGHT) != OBJECT_NONE) return OUTLINE_TYPE_NONE;
++    if (critterIsDead(obj)) {
++        return critterFlagCheck(obj, CRITTER_NO_STEAL) ? OUTLINE_TYPE_NONE : OUTLINE_TYPE_BODY;
++    }
++    if (settings.preferences.target_highlight == TARGET_HIGHLIGHT_OFF
++        || (obj->flags & OBJECT_TRANS_GLASS) != OBJECT_NONE) return OUTLINE_TYPE_NONE;
++    return obj->data.critter.combat.team == gDude->data.critter.combat.team
++        ? OUTLINE_TYPE_FRIENDLY : OUTLINE_TYPE_HOSTILE;
++}
++
++// Flip smart interact and combat cycling: read-only neighbourhood queries.
++int flipObjectsNear(int tile, int elevation, int radius, Object** out, int capacity)
++{
++    if (!gObjectsInitialized || !hexGridTileIsValid(tile) || out == nullptr || capacity <= 0) return 0;
++    const int cx = tile % HEX_GRID_WIDTH, cy = tile / HEX_GRID_WIDTH;
++    int count = 0;
++    // A hex radius spans at most `radius` columns and rows either way.
++    for (int y = std::max(0, cy - radius); y <= std::min(HEX_GRID_HEIGHT - 1, cy + radius); y++) {
++        for (int x = std::max(0, cx - radius); x <= std::min(HEX_GRID_WIDTH - 1, cx + radius); x++) {
++            const int at = y * HEX_GRID_WIDTH + x;
++            if (tileDistanceBetween(tile, at) > radius) continue;
++            for (ObjectListNode* node = gObjectListHeadByTile[at]; node != nullptr; node = node->next) {
++                Object* obj = node->obj;
++                if (obj->elevation != elevation) continue;
++                if (count == capacity) return count;
++                out[count++] = obj;
++            }
++        }
++    }
++    return count;
++}
++
++bool flipObjectInSight(Object* obj)
++{
++    if (obj == nullptr || gDude == nullptr || !tileIsValid(obj->tile)) return false;
++    Object* obstacle = nullptr;
++    _make_straight_path_func(gDude, gDude->tile, obj->tile, nullptr, &obstacle, 16,
++        [](Object* from, int tile, MapElevation elevation) -> Object* {
++            return tileIsValid(tile) ? _obj_sight_blocking_at(from, tile, elevation) : from;
++        });
++    // A door or other blocker is visible itself, just not what is behind it.
++    return obstacle == nullptr || obstacle == obj;
++}
++
+ // 0x489550 obj_render_pre_roof
+ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
+ {
+@@ -858,6 +932,12 @@ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
+     int parity = gCenterTile & 1;
+ 
+     outlinedObjects.clear();
++    const bool highlightWalk = flipWalkHighlights();
++    auto queueOutline = [highlightWalk](Object* object) {
++        if (objectHasVisibleOutline(object) || (highlightWalk && walkCandidate(object))) {
++            outlinedObjects.push_back(object);
++        }
++    };
+ 
+     int renderCount = 0;
+     for (int i = 0; i < gObjectsUpdateAreaHexSize; i++) {
+@@ -887,9 +967,7 @@ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
+                     if ((objectListNode->obj->flags & OBJECT_HIDDEN) == OBJECT_NONE) {
+                         _obj_render_object(objectListNode->obj, &updatedRect, lightIntensity);
+ 
+-                        if (objectHasVisibleOutline(objectListNode->obj)) {
+-                            outlinedObjects.push_back(objectListNode->obj);
+-                        }
++                        queueOutline(objectListNode->obj);
+                     }
+                 }
+ 
+@@ -923,9 +1001,7 @@ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
+                 if ((objectListNode->obj->flags & OBJECT_HIDDEN) == OBJECT_NONE) {
+                     _obj_render_object(object, &updatedRect, lightIntensity);
+ 
+-                    if (objectHasVisibleOutline(objectListNode->obj)) {
+-                        outlinedObjects.push_back(objectListNode->obj);
+-                    }
++                    queueOutline(object);
+                 }
+             }
+ 
+@@ -2423,7 +2499,8 @@ void objectGetRect(Object* obj, Rect* rect)
+         return;
+     }
+ 
+-    bool isOutlined = objectHasOutline(obj);
++    // Include the one-pixel rim when an outlined actor moves or animates.
++    bool isOutlined = objectHasOutline(obj) || (flipWalkHighlights() && walkCandidate(obj));
+ 
+     CacheEntry* artHandle;
+     Art* art = artLock(FrmId(obj), &artHandle);
+@@ -4838,6 +4915,12 @@ static void objectDrawOutline(Object* object, Rect* rect)
+         visibleFrameRect.right = visibleFrameRect.left + (objectRect.right - objectRect.left);
+         visibleFrameRect.bottom = visibleFrameRect.top + (objectRect.bottom - objectRect.top);
+ 
++        // Defer the sight check until the frame intersects the dirty region.
++        const OutlineType outline = objectHasVisibleOutline(object) ? object->outline : walkOutline(object);
++        if (outline == OUTLINE_TYPE_NONE) {
++            artUnlock(cacheEntry);
++            return;
++        }
+         unsigned char* src = artGetFrameData(art, object->frame, object->rotation);
+ 
+         // TODO: This base pointer is computed from unclipped object coordinates.
+@@ -4849,8 +4932,8 @@ static void objectDrawOutline(Object* object, Rect* rect)
+         Color color;
+         Color* grayTable = nullptr;
+         Color* blendTable = nullptr;
+-        int isOutlinePalleted = object->outline & OUTLINE_PALETTED;
+-        OutlineType outlineType = object->outline & OUTLINE_TYPE_MAX;
++        int isOutlinePalleted = outline & OUTLINE_PALETTED;
++        OutlineType outlineType = outline & OUTLINE_TYPE_MAX;
+         int animatedColorCount = 0;
+         int animatedColorBandHeight;
+ 

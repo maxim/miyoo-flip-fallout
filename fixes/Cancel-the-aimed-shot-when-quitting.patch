@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:25:39 -0500
+Subject: [PATCH] Cancel the aimed shot when quitting
+
+Quitting with the body part picker open could crash the game.
+The loop stopped without a selection and used the last input
+event, often -1, as an index into the hit location tables.
+
+Treat a quit request like Escape so the window closes without
+firing a shot.
+
+diff --git a/src/combat.cc b/src/combat.cc
+index 192c373cd52498dd6cd1530c28d491eae21fd5b5..efdd4ef4f0665e428240911f3841659799cdd1d0 100644
+--- a/src/combat.cc
++++ b/src/combat.cc
+@@ -5893,6 +5893,7 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
+         }
+ 
+         if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
++            eventCode = KEY_ESCAPE; // no shot
+             break;
+         }
+ 

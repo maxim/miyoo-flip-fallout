@@ -1,0 +1,428 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-22
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/game_dialog.cc b/src/game_dialog.cc
+index cef0b771f7e501443c8cedc369689a9ed1c77bde..97135d01447117a0f3ecf438b3734376b1ef6ebd 100644
+--- a/src/game_dialog.cc
++++ b/src/game_dialog.cc
+@@ -1,7 +1,9 @@
+ #include "game_dialog.h"
++#include "flip_pad.h"
+ 
+ #include <algorithm>
+ #include <assert.h>
++#include <iterator>
+ #include <stdio.h>
+ #include <string.h>
+ #include <string>
+@@ -42,6 +44,8 @@
+ #include "scheduler.h"
+ #include "scripts.h"
+ #include "settings.h"
++#include "sfall_arrays.h"
++#include "sfall_global_vars.h"
+ #include "skill.h"
+ #include "stat.h"
+ #include "svga.h"
+@@ -680,6 +684,13 @@ static char dialogReplyText[900];
+ // 0x58FF70
+ static GameDialogOptionEntry dialogOptionEntries[DIALOG_OPTION_ENTRIES_CAPACITY];
+ 
++// Flip handheld reader: read-only bookkeeping of the reply buttons that
++// _gdProcessUpdate actually created. Never changes options or choices.
++static bool flipDialogPolling = false;
++static unsigned flipOptionSerial = 0;
++static bool flipOptionShown[DIALOG_OPTION_ENTRIES_CAPACITY];
++static int flipHighlighted = -1;
++
+ // 0x596C30 talkOldFont
+ static int _talkOldFont;
+ 
+@@ -752,7 +763,7 @@ static void partyMemberControlWindowFree();
+ static void partyMemberControlWindowUpdate();
+ static void gameDialogCombatControlButtonOnMouseUp(int btn, int keyCode);
+ static int _gdPickAIUpdateMsg(Object* critter);
+-static int _gdCanBarter();
++static int _gdCanBarter(bool quiet = false);
+ static void partyMemberControlWindowHandleEvents();
+ static int partyMemberCustomizationWindowInit();
+ static void partyMemberCustomizationWindowFree();
+@@ -1664,8 +1675,9 @@ int gameDialogShowReview()
+     int reviewStartIndex = 0;
+     gameDialogReviewWindowUpdate(win, reviewStartIndex);
+ 
++    FlipKeyScope reviewKeys(FlipKeyKind::DialogReview);
+     while (true) {
+-        int keyCode = inputGetInput();
++        int keyCode = reviewKeys.poll();
+         if (keyCode == 17 || keyCode == 24 || keyCode == 324) {
+             showQuitConfirmationDialog();
+         }
+@@ -1675,14 +1687,14 @@ int gameDialogShowReview()
+         }
+ 
+         // likely scrolling
+-        if (keyCode == 328) {
++        if (keyCode == KEY_ARROW_UP) {
+             reviewStartIndex -= 1;
+             if (reviewStartIndex >= 0) {
+                 gameDialogReviewWindowUpdate(win, reviewStartIndex);
+             } else {
+                 reviewStartIndex = 0;
+             }
+-        } else if (keyCode == 336) {
++        } else if (keyCode == KEY_ARROW_DOWN) {
+             reviewStartIndex += 1;
+             if (reviewStartIndex <= gameDialogReviewEntriesLength - 1) {
+                 gameDialogReviewWindowUpdate(win, reviewStartIndex);
+@@ -2051,6 +2063,94 @@ void gameDialogRenderCaps()
+     fontSetCurrent(oldFont);
+ }
+ 
++static bool gameDialogFlipTalking()
++{
++    return _gdReenterLevel > 0 && dialogMode == GAME_DIALOG_MODE_TALK
++        && (dialogSwitchMode == GAME_DIALOG_MODE_NONE || dialogSwitchMode == GAME_DIALOG_MODE_TALK)
++        && gameDialogOptionsWindow != -1 && gameDialogReplyWindow != -1;
++}
++
++bool gameDialogFlipLive()
++{
++    // Keep the reader's selection across a temporary trade/control screen.
++    // Only gameDialogFlipChoices can make it visible or accept input.
++    return _gdReenterLevel > 0;
++}
++
++// Fallout 1's "Tell me about" is the mod script gl_tma: a small button beside
++// the replies opens its question box. Without topics the button does nothing.
++constexpr char kAskWindow[] = "win_input", kAskButton[] = "button_input";
++constexpr char kAnswerWindow[] = "tellme_reply";
++constexpr char kQuestionWindow[] = "tellme_interface", kQuestionButton[] = "button_ok";
++
++static bool gameDialogFlipCanAsk()
++{
++    int topics;
++    return !gGameDialogSpeakerIsPartyMember && scriptWindowHasButton(kAskWindow, kAskButton)
++        && sfall_gl_vars_fetch("TMA_DATA", topics) && GetArray(topics, ProgramValue(0), nullptr).asInt() > 0;
++}
++
++bool gameDialogFlipPolling()
++{
++    return flipDialogPolling;
++}
++
++bool gameDialogFlipAsking(SDL_Rect& answer, SDL_Rect& question)
++{
++    // A script that ended with the box open leaves its windows behind.
++    if (!gameDialogFlipLive() || !scriptWindowHasButton(kQuestionWindow, kQuestionButton)) return false;
++    Rect answerRect;
++    Rect questionRect;
++    if (windowGetRect(scriptWindowFindVisible(kAnswerWindow), &answerRect) == -1
++        || windowGetRect(scriptWindowFindVisible(kQuestionWindow), &questionRect) == -1) return false;
++    answer = { answerRect.left, answerRect.top, rectGetWidth(&answerRect), rectGetHeight(&answerRect) };
++    // The title and the text, without the buttons below them.
++    question = { questionRect.left + 174, questionRect.top + 65, 292, 54 };
++    return true;
++}
++
++bool gameDialogFlipChoices(FlipDialogChoices& choices)
++{
++    choices = {};
++    if (!flipDialogPolling || !gameDialogFlipTalking()) return false;
++    Rect reply;
++    Rect options;
++    if (windowGetRect(gameDialogReplyWindow, &reply) == -1 || windowGetRect(gameDialogOptionsWindow, &options) == -1) return false;
++    choices.reply = { reply.left, reply.top, reply.right - reply.left + 1, reply.bottom - reply.top + 1 };
++    choices.options = { options.left, options.top, options.right - options.left + 1, options.bottom - options.top + 1 };
++    choices.serial = flipOptionSerial;
++    Script* script;
++    choices.canBarter = gGameDialogSpeaker && ProtoId(gGameDialogSpeaker).objectType() == OBJ_TYPE_CRITTER
++        && scriptGetScript(gGameDialogSpeaker->sid, &script) != -1 && _gdCanBarter(true);
++    choices.canCombatControl = gGameDialogSpeakerIsPartyMember;
++    choices.canReview = gameDialogReviewEntriesLength > 0;
++    choices.canAsk = gameDialogFlipCanAsk();
++    // Number keys select only the first nine entries (KEY_1..KEY_9).
++    for (int index = 0; index < gameDialogOptionEntriesLength && index < 9; index++) {
++        const GameDialogOptionEntry& entry = dialogOptionEntries[index];
++        if (!flipOptionShown[index] || entry.bottom <= entry.top) continue;
++        choices.option[choices.count] = index;
++        choices.rect[choices.count] = { options.left, options.top + entry.top, 392, entry.bottom - entry.top };
++        choices.count++;
++    }
++    return true; // Shortcuts also work between numbered reply lists.
++}
++
++// Repaint the reader's reply with the game's own hover colors.
++static void gameDialogFlipHighlight()
++{
++    int wanted = flipDialogSelection();
++    if (wanted < 0 || wanted >= gameDialogOptionEntriesLength || !flipOptionShown[wanted] || !gameDialogFlipTalking()) {
++        wanted = -1;
++    }
++    if (wanted == flipHighlighted) return;
++    if (flipHighlighted >= 0 && flipHighlighted < gameDialogOptionEntriesLength && flipOptionShown[flipHighlighted]) {
++        gameDialogOptionOnMouseExit(flipHighlighted);
++    }
++    flipHighlighted = wanted;
++    if (wanted >= 0) gameDialogOptionOnMouseEnter(wanted);
++}
++
+ // 0x4465C0 gdProcess
+ int gameDialogProcessUI()
+ {
+@@ -2076,7 +2176,28 @@ int gameDialogProcessUI()
+     int pageOffsets[10];
+     pageOffsets[0] = 0;
+     for (;;) {
++        // Only this loop's own poll may offer the Flip reply reader. Barter,
++        // review, party control and the quit dialog poll without the flag.
++        flipDialogPolling = true;
+         int keyCode = inputGetInput();
++        flipDialogPolling = false;
++        const auto cmd = flipDialogTake();
++        gameDialogFlipHighlight();
++        if (cmd != FlipDialogCmd::None && gameDialogFlipTalking()
++            && _game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE) {
++            // Recheck after CE tickers and mouse callbacks. Let the original
++            // switch-mode machinery hide and restore the dialogue windows.
++            if (cmd == FlipDialogCmd::Barter && _gdCanBarter(true)) {
++                gameDialogBarterButtonUpMouseUp(-1, -1);
++            } else if (cmd == FlipDialogCmd::CombatControl && gGameDialogSpeakerIsPartyMember) {
++                gameDialogCombatControlButtonOnMouseUp(-1, -1);
++            } else if (cmd == FlipDialogCmd::Review && gameDialogReviewEntriesLength > 0) {
++                gameDialogShowReview();
++            } else if (cmd == FlipDialogCmd::Ask) {
++                scriptWindowClickButton(kAskWindow, kAskButton);
++            }
++            continue;
++        }
+ 
+         convertMouseWheelToArrowKey(&keyCode);
+ 
+@@ -2433,6 +2554,10 @@ void gameDialogRenderReply()
+ // 0x446D30
+ void _gdProcessUpdate()
+ {
++    flipOptionSerial++;
++    flipHighlighted = -1;
++    std::fill(std::begin(flipOptionShown), std::end(flipOptionShown), false);
++
+     _replyRect.left = 5;
+     _replyRect.top = 10;
+     _replyRect.right = 374;
+@@ -2575,6 +2700,7 @@ void _gdProcessUpdate()
+             _optionRect.top += 2;
+ 
+             dialogOptionEntry->btn = buttonCreate(gameDialogOptionsWindow, 2, y, width, _optionRect.top - y - 4, 1200 + index, 1300 + index, -1, 49 + index, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
++            flipOptionShown[index] = dialogOptionEntry->btn != -1;
+             if (dialogOptionEntry->btn != -1) {
+                 buttonSetCallbacks(dialogOptionEntry->btn, _gsound_red_butt_press, _gsound_red_butt_release);
+             } else {
+@@ -4025,21 +4151,22 @@ void gameDialogResetPartyMemberCcMsgIds()
+ }
+ 
+ // 0x449330
+-int _gdCanBarter()
++int _gdCanBarter(bool quiet)
+ {
+     const ProtoId speakerProtoId = gGameDialogSpeaker;
+     if (speakerProtoId.objectType() != OBJ_TYPE_CRITTER) {
+-        return 1;
++        return quiet ? 0 : 1;
+     }
+ 
+     Proto* proto;
+     if (protoGetProto(speakerProtoId, &proto) == -1) {
+-        return 1;
++        return quiet ? 0 : 1;
+     }
+ 
+     if ((proto->critter.data.flags & CRITTER_BARTER) != CRITTER_NONE) {
+         return 1;
+     }
++    if (quiet) return 0;
+ 
+     MessageListItem messageListItem;
+ 
+@@ -4065,10 +4192,27 @@ void partyMemberControlWindowHandleEvents()
+ {
+     MessageListItem messageListItem;
+ 
++    FlipButtonPicker picker(FlipPickerKind::CombatControl);
++    picker.addButton(gameDialogWindow, _gdialog_buttons[2]); // best weapon
++    if (partyMemberProtoIdCanEquipArmor(gGameDialogSpeaker)) picker.addButton(gameDialogWindow, _gdialog_buttons[3]);
++    if (_gdCanBarter(true)) picker.addButton(gameDialogWindow, _gdialog_buttons[1]);
++    // The window already disabled unsupported dispositions.
++    for (int i = 0; i < 5; i++) picker.addButton(gameDialogWindow, _gdialog_buttons[_control_buttons_start + i]);
++
+     bool done = false;
+     while (!done) {
+-        int keyCode = inputGetInput();
++        int keyCode = picker.poll();
+         if (keyCode != -1) {
++            // A pad event bypasses the mouse's radio-group handling.
++            // Setting one rest state alone doesn't uncheck its peers.
++            for (int i = 0; i < 5; i++) {
++                if (keyCode == gameDialogDispositionButtonsData[i].keyCode) {
++                    for (int j = 0; j < 5; j++) {
++                        _win_set_button_rest_state(_gdialog_buttons[_control_buttons_start + j], i == j, 0);
++                    }
++                    break;
++                }
++            }
+             if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
+                 showQuitConfirmationDialog();
+             }
+@@ -4310,9 +4454,13 @@ void partyMemberCustomizationWindowFree()
+ // 0x449B3C
+ void partyMemberCustomizationWindowHandleEvents()
+ {
++    FlipButtonPicker picker(FlipPickerKind::CustomTactic);
++    for (int i = 0; i < PARTY_MEMBER_CUSTOMIZATION_OPTION_COUNT; i++) {
++        picker.addButton(gameDialogWindow, _gdialog_buttons[_custom_buttons_start + i]);
++    }
+     bool done = false;
+     while (!done) {
+-        unsigned int keyCode = inputGetInput();
++        unsigned int keyCode = picker.poll();
+         if (keyCode != -1) {
+             if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
+                 showQuitConfirmationDialog();
+@@ -4397,6 +4545,35 @@ void partyMemberCustomizationWindowUpdate()
+     fontSetCurrent(oldFont);
+ }
+ 
++static bool customSettingEnabled(int type, int index)
++{
++    if (index < 0 || index >= 6) return false; // unset burst mode is -1
++    PartyMemberOptionSetting* ptr = &_custom_settings[type][index];
++    if (ptr->messageId == -1) return false;
++    bool enabled = false;
++    switch (type) {
++    case PARTY_MEMBER_CUSTOMIZATION_OPTION_AREA_ATTACK_MODE:
++        enabled = partyMemberSupportsAreaAttackMode(gGameDialogSpeaker, ptr->areaAttackMode);
++        break;
++    case PARTY_MEMBER_CUSTOMIZATION_OPTION_RUN_AWAY_MODE:
++        enabled = partyMemberSupportsRunAwayMode(gGameDialogSpeaker, ptr->runAwayMode);
++        break;
++    case PARTY_MEMBER_CUSTOMIZATION_OPTION_BEST_WEAPON:
++        enabled = partyMemberSupportsBestWeapon(gGameDialogSpeaker, ptr->bestWeapon);
++        break;
++    case PARTY_MEMBER_CUSTOMIZATION_OPTION_DISTANCE:
++        enabled = partyMemberSupportsDistance(gGameDialogSpeaker, ptr->distanceMode);
++        break;
++    case PARTY_MEMBER_CUSTOMIZATION_OPTION_ATTACK_WHO:
++        enabled = partyMemberSupportsAttackWho(gGameDialogSpeaker, ptr->attackWho);
++        break;
++    case PARTY_MEMBER_CUSTOMIZATION_OPTION_CHEM_USE:
++        enabled = partyMemberSupportsChemUse(gGameDialogSpeaker, ptr->chemUse);
++        break;
++    }
++    return enabled;
++}
++
+ // 0x449E64
+ void _gdCustomSelectRedraw(unsigned char* dest, int pitch, int type, int selectedIndex)
+ {
+@@ -4407,27 +4584,7 @@ void _gdCustomSelectRedraw(unsigned char* dest, int pitch, int type, int selecte
+     for (int index = 0; index < 6; index++) {
+         PartyMemberOptionSetting* ptr = &(_custom_settings[type][index]);
+         if (ptr->messageId != -1) {
+-            bool enabled = false;
+-            switch (type) {
+-            case PARTY_MEMBER_CUSTOMIZATION_OPTION_AREA_ATTACK_MODE:
+-                enabled = partyMemberSupportsAreaAttackMode(gGameDialogSpeaker, ptr->areaAttackMode);
+-                break;
+-            case PARTY_MEMBER_CUSTOMIZATION_OPTION_RUN_AWAY_MODE:
+-                enabled = partyMemberSupportsRunAwayMode(gGameDialogSpeaker, ptr->runAwayMode);
+-                break;
+-            case PARTY_MEMBER_CUSTOMIZATION_OPTION_BEST_WEAPON:
+-                enabled = partyMemberSupportsBestWeapon(gGameDialogSpeaker, ptr->bestWeapon);
+-                break;
+-            case PARTY_MEMBER_CUSTOMIZATION_OPTION_DISTANCE:
+-                enabled = partyMemberSupportsDistance(gGameDialogSpeaker, ptr->distanceMode);
+-                break;
+-            case PARTY_MEMBER_CUSTOMIZATION_OPTION_ATTACK_WHO:
+-                enabled = partyMemberSupportsAttackWho(gGameDialogSpeaker, ptr->attackWho);
+-                break;
+-            case PARTY_MEMBER_CUSTOMIZATION_OPTION_CHEM_USE:
+-                enabled = partyMemberSupportsChemUse(gGameDialogSpeaker, ptr->chemUse);
+-                break;
+-            }
++            const bool enabled = customSettingEnabled(type, index);
+ 
+             Color color;
+             if (enabled) {
+@@ -4504,10 +4661,22 @@ int _gdCustomSelect(int option)
+     int maxX = selectWindowX + backgroundFrmWidth - 42;
+     int maxY = selectWindowY + backgroundFrmHeight - 42;
+ 
++    FlipButtonPicker picker(FlipPickerKind::CustomTactic);
++    constexpr int pickSetting = 600;
++    const int rowHeight = fontGetLineHeight();
++    for (int index = 0; index < 6; index++) {
++        if (customSettingEnabled(option, index)) {
++            picker.add({ minX, minY + index * rowHeight, maxX - minX, rowHeight }, pickSetting + index);
++        }
++    }
+     bool done = false;
+     unsigned int lastSelectionTimestamp = 0;
+     while (!done) {
+-        int keyCode = inputGetInput();
++        int keyCode = picker.poll();
++        if (keyCode >= pickSetting && keyCode < pickSetting + 6) {
++            value = keyCode - pickSetting;
++            keyCode = KEY_RETURN;
++        }
+         if (keyCode != -1) {
+             if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
+                 showQuitConfirmationDialog();
+@@ -4518,6 +4687,7 @@ int _gdCustomSelect(int option)
+             }
+ 
+             if (keyCode == KEY_RETURN || keyCode == 500) {
++                if (!customSettingEnabled(option, value)) break;
+                 PartyMemberOptionSetting* ptr = &(_custom_settings[option][value]);
+                 _custom_current_selected[option] = value;
+ 
+@@ -4568,35 +4738,10 @@ int _gdCustomSelect(int option)
+                                     done = true;
+                                 }
+                             } else {
+-                                PartyMemberOptionSetting* ptr = &(_custom_settings[option][newValue]);
+-                                if (ptr->messageId != -1) {
+-                                    bool enabled = false;
+-                                    switch (option) {
+-                                    case PARTY_MEMBER_CUSTOMIZATION_OPTION_AREA_ATTACK_MODE:
+-                                        enabled = partyMemberSupportsAreaAttackMode(gGameDialogSpeaker, ptr->areaAttackMode);
+-                                        break;
+-                                    case PARTY_MEMBER_CUSTOMIZATION_OPTION_RUN_AWAY_MODE:
+-                                        enabled = partyMemberSupportsRunAwayMode(gGameDialogSpeaker, ptr->runAwayMode);
+-                                        break;
+-                                    case PARTY_MEMBER_CUSTOMIZATION_OPTION_BEST_WEAPON:
+-                                        enabled = partyMemberSupportsBestWeapon(gGameDialogSpeaker, ptr->bestWeapon);
+-                                        break;
+-                                    case PARTY_MEMBER_CUSTOMIZATION_OPTION_DISTANCE:
+-                                        enabled = partyMemberSupportsDistance(gGameDialogSpeaker, ptr->distanceMode);
+-                                        break;
+-                                    case PARTY_MEMBER_CUSTOMIZATION_OPTION_ATTACK_WHO:
+-                                        enabled = partyMemberSupportsAttackWho(gGameDialogSpeaker, ptr->attackWho);
+-                                        break;
+-                                    case PARTY_MEMBER_CUSTOMIZATION_OPTION_CHEM_USE:
+-                                        enabled = partyMemberSupportsChemUse(gGameDialogSpeaker, ptr->chemUse);
+-                                        break;
+-                                    }
+-
+-                                    if (enabled) {
+-                                        value = newValue;
+-                                        _gdCustomSelectRedraw(windowBuffer, backgroundFrmWidth, option, newValue);
+-                                        windowRefresh(win);
+-                                    }
++                                if (customSettingEnabled(option, newValue)) {
++                                    value = newValue;
++                                    _gdCustomSelectRedraw(windowBuffer, backgroundFrmWidth, option, newValue);
++                                    windowRefresh(win);
+                                 }
+                             }
+                             lastSelectionTimestamp = timestamp;

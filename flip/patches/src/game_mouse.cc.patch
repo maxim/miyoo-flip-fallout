@@ -1,0 +1,38 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/game_mouse.cc b/src/game_mouse.cc
+index 44f41a231591fb47ae58e07685a17d7cf6ea53fc..7a38691956c4d5477bc649ecb942a4b0e902870b 100644
+--- a/src/game_mouse.cc
++++ b/src/game_mouse.cc
+@@ -1,4 +1,5 @@
+ #include "game_mouse.h"
++#include "flip_pad.h"
+ 
+ #include <assert.h>
+ #include <stdio.h>
+@@ -1592,6 +1593,12 @@ void gameMouseSetMode(GameMouseMode mode)
+ }
+ 
+ // 0x44CB6C
++bool gameMouseAllowsWalk()
++{
++    return _gmouse_enabled && gGameMouseMode == GAME_MOUSE_MODE_MOVE
++        && gGameMouseCursor < MOUSE_CURSOR_WATCH;
++}
++
+ GameMouseMode gameMouseGetMode()
+ {
+     return gGameMouseMode;
+@@ -2836,6 +2843,10 @@ int gameMouseHandleScrolling(int x, int y, MouseCursorType cursor)
+         return -1;
+     }
+ 
++    // Manual pan lives on the left stick in this layout. A pointer
++    // parked on the last pixel must never fight character tracking.
++    if (flipWalkEnabled()) return -1;
++
+     int rc = mapScroll(dx, dy);
+     switch (rc) {
+     case -1:

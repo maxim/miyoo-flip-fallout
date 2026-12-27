@@ -1,0 +1,37 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-22
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/automap.cc b/src/automap.cc
+index ac4c441f338a0a89a9038655949a03722cf80cc8..414c44eac34720f48aa77f731cdc1760022dffb0 100644
+--- a/src/automap.cc
++++ b/src/automap.cc
+@@ -16,6 +16,7 @@
+ #include "game_mouse.h"
+ #include "game_sound.h"
+ #include "graph_lib.h"
++#include "flip_pad.h"
+ #include "input.h"
+ #include "item.h"
+ #include "kb.h"
+@@ -413,13 +414,17 @@ void automapShow(bool isInGame, bool isUsingScanner)
+     bool isoWasEnabled = isoDisable();
+     gameMouseSetCursor(MOUSE_CURSOR_ARROW);
+ 
++    FlipKeyScope keys(FlipKeyKind::Automap);
+     bool done = false;
+     while (!done) {
+         bool needsRefresh = false;
+ 
+-        // FIXME: There is minor bug in the interface - pressing H/L to toggle
+-        // high/low details does not update switch state.
+-        int keyCode = inputGetInput();
++        int keyCode = keys.poll();
++        if (keyCode == KEY_RETURN) {
++            const bool high = (gAutomapFlags & AUTOMAP_WTH_HIGH_DETAILS) != 0;
++            keyCode = high ? KEY_LOWERCASE_L : KEY_LOWERCASE_H;
++            if (switchBtn != -1) _win_set_button_rest_state(switchBtn, high, 0);
++        }
+         switch (keyCode) {
+         case KEY_TAB:
+         case KEY_ESCAPE:

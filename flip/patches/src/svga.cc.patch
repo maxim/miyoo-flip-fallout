@@ -1,0 +1,494 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-27
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/svga.cc b/src/svga.cc
+index b41c167167e73194104c9013cd7204f60d7c66a1..977b5ecd382253c699564d1f73b785920dbdf922 100644
+--- a/src/svga.cc
++++ b/src/svga.cc
+@@ -1,4 +1,7 @@
+ #include "svga.h"
++#include "flip_pad.h"
++#include "flip_guide.h"
++#include "flip_view.h"
+ 
+ #include <algorithm>
+ #include <bitset>
+@@ -11,6 +14,7 @@
+ #include <SDL.h>
+ 
+ #include "color.h"
++#include "combat.h"
+ #include "config.h"
+ #include "debug.h"
+ #include "dinput.h"
+@@ -20,6 +24,8 @@
+ #include "memory.h"
+ #include "mouse.h"
+ #include "movie.h"
++#include "object.h"
++#include "map.h"
+ #include "scan_unimplemented.h"
+ #include "settings.h"
+ #include "text_font.h"
+@@ -165,9 +171,103 @@ namespace {
+         }
+     }
+ 
+-    bool updateFrameTexture(SDL_Point cursorPosition)
++    // Fallout composites its indicator window into the last 21 map rows,
++    // not the fixed HUD. Keep the game window intact for input and saves;
++    // separate the two layers only while presenting a zoomed world.
++    struct FlipIndicators {
++        SDL_Texture* texture = nullptr;
++        SDL_Rect dock {};
++        SDL_Rect covered {};
++        Uint32 colors[COLOR_COUNT];
++        Uint32 pixels[INTERFACE_BAR_WIDTH * INDICATOR_BOX_HEIGHT];
++
++        // The native strip while it's showing over the world, or nullptr.
++        static const Window* window()
++        {
++            if (!flipWorldShown()) return nullptr;
++            const auto* bar = windowGetWindow(indicatorBarWindow());
++            if (!bar || !bar->buffer || (bar->flags & WINDOW_HIDDEN)
++                || bar->height != INDICATOR_BOX_HEIGHT || bar->width <= 0
++                || bar->width > INTERFACE_BAR_WIDTH) return nullptr;
++            return bar;
++        }
++
++        // Where the strip is on screen. At 1:1 CE's own composite shows it.
++        SDL_Rect onScreen(const flip_view::Plan& plan) const
++        {
++            if (!plan.fullFrame) return dock;
++            const auto* bar = window();
++            return bar ? SDL_Rect { bar->rect.left, bar->rect.top, bar->width, bar->height } : SDL_Rect {};
++        }
++
++        void prepare(const flip_view::Plan& plan)
++        {
++            // Restore the native composite after a zoom, tag change or menu.
++            if (covered.w) damageFrame(covered);
++            dock = covered = {};
++            if (plan.fullFrame) return;
++            const auto* bar = window();
++            if (!bar) return;
++            const SDL_Rect native { bar->rect.left, bar->rect.top, bar->width, bar->height };
++            const auto& src = plan.src[0];
++            const auto& dst = plan.dst[0];
++            const int hud = native.y + native.h;
++            const auto* map = windowGetWindow(gIsoWindow);
++            if (!map || !map->buffer || map->rect.left || map->rect.top
++                || native.x < 0 || native.y < 0 || native.x + native.w > map->width
++                || hud > map->height || native.w > dst.w) return;
++
++            // Copy the live, cursor-free window. This includes custom script
++            // tags, their ordering and colours, without guessing game states.
++            if (!texture) {
++                texture = SDL_CreateTexture(gSdlRenderer, gSdlTextureSurface->format->format,
++                    SDL_TEXTUREACCESS_STREAMING, INTERFACE_BAR_WIDTH, INDICATOR_BOX_HEIGHT);
++                if (!texture) return;
++            }
++            const auto* palette = gSdlSurface->format->palette->colors;
++            for (int i = 0; i < COLOR_COUNT; i++) {
++                colors[i] = SDL_MapRGB(gSdlTextureSurface->format, palette[i].r, palette[i].g, palette[i].b);
++            }
++            for (int i = 0; i < native.w * native.h; i++) pixels[i] = colors[bar->buffer[i]];
++            const SDL_Rect strip { 0, 0, native.w, native.h };
++            if (SDL_UpdateTexture(texture, &strip, pixels, native.w * sizeof(Uint32)) != 0) return;
++
++            // Flush above the HUD, like the original.
++            dock = { 0, std::max(0, dst.h - native.h), native.w, native.h };
++            SDL_Rect overlap;
++            if (SDL_IntersectRect(&native, &src, &overlap)) {
++                covered = overlap;
++                damageFrame(covered);
++            }
++        }
++
++        void restoreTerrain() const
++        {
++            // A crop at a map edge or during zoom easing can still intersect
++            // the original window. Replace only that part before the cursor
++            // is drawn, or there would be a second enlarged slice of text.
++            if (!covered.w) return;
++            const auto* map = windowGetWindow(gIsoWindow);
++            auto* rgb = static_cast<Uint32*>(gSdlTextureSurface->pixels);
++            for (int y = covered.y; y < covered.y + covered.h; y++) {
++                auto* row = rgb + y * (gSdlTextureSurface->pitch / sizeof(Uint32));
++                const auto* source = map->buffer + y * map->width;
++                for (int x = covered.x; x < covered.x + covered.w; x++) row[x] = colors[source[x]];
++            }
++        }
++
++        void draw() const
++        {
++            if (!dock.w) return;
++            const SDL_Rect strip { 0, 0, dock.w, dock.h };
++            SDL_RenderCopy(gSdlRenderer, texture, &strip, &dock);
++        }
++    };
++    FlipIndicators indicators;
++
++    bool updateFrameTexture(SDL_Point cursorPosition, bool showCursor, bool& uploaded)
+     {
+-        const auto cursorBounds = mouseGetCursorDrawBounds(cursorPosition);
++        const auto cursorBounds = showCursor ? mouseGetCursorDrawBounds(cursorPosition) : SDL_Rect {};
+         // Rebuild both footprints from the indexed scene so the old cursor
+         // disappears when it moves, changes shape, or is hidden.
+         damageFrame(uploadedCursorBounds);
+@@ -181,17 +281,40 @@ namespace {
+             SDL_IntersectRect(&frameDamage, &textureBounds, &upload);
+         }
+         if (!SDL_RectEmpty(&upload)) {
++            // Usually it's just the pointer, painted again in the same spot, so
++            // see whether any pixel changed. Its position alone won't do: CE
++            // animates pointers and colors. Not worth it for large areas.
++            constexpr int kComparePixels = 256 * 256;
++            static Uint32 before[kComparePixels];
++            const bool compare = flipPadActive() && upload.w * upload.h <= kComparePixels
++                && gSdlTextureSurface->format->BytesPerPixel == 4
++                && !SDL_RectEquals(&upload, &textureBounds);
++            const auto* rgb = static_cast<const Uint8*>(gSdlTextureSurface->pixels);
++            const int stride = gSdlTextureSurface->pitch;
++            if (compare) {
++                for (int y = 0; y < upload.h; ++y)
++                    memcpy(before + y * upload.w, rgb + (upload.y + y) * stride + upload.x * 4, upload.w * 4);
++            }
+             SDL_Rect dest = upload;
+             if (SDL_BlitSurface(gSdlSurface, &upload, gSdlTextureSurface, &dest) != 0) {
++                damageWholeFrame();
+                 return false;
+             }
+-            mouseDrawCursor(*gSdlTextureSurface, *gSdlSurface->format->palette, cursorPosition);
++            indicators.restoreTerrain();
++            if (showCursor) mouseDrawCursor(*gSdlTextureSurface, *gSdlSurface->format->palette, cursorPosition);
+ 
+             const int pitch = gSdlTextureSurface->pitch;
+             const auto* pixels = static_cast<const unsigned char*>(gSdlTextureSurface->pixels)
+                 + upload.y * pitch + upload.x * gSdlTextureSurface->format->BytesPerPixel;
+-            if (SDL_UpdateTexture(gSdlTexture, &upload, pixels, pitch) != 0) {
+-                return false;
++            bool changed = !compare;
++            for (int y = 0; !changed && y < upload.h; ++y)
++                changed = memcmp(before + y * upload.w, pixels + y * pitch, upload.w * 4) != 0;
++            if (changed) {
++                if (SDL_UpdateTexture(gSdlTexture, &upload, pixels, pitch) != 0) {
++                    damageWholeFrame();
++                    return false;
++                }
++                uploaded = true;
+             }
+         }
+ 
+@@ -575,6 +698,11 @@ static bool createRenderer(int width, int height)
+ 
+ static void destroyRenderer()
+ {
++    if (indicators.texture) {
++        SDL_DestroyTexture(indicators.texture);
++        indicators.texture = nullptr;
++        indicators.covered = indicators.dock = {};
++    }
+     if (gSdlTextureSurface != nullptr) {
+         SDL_FreeSurface(gSdlTextureSurface);
+         gSdlTextureSurface = nullptr;
+@@ -691,18 +819,291 @@ void renderFpsCounter()
+     damageScene({ 0, 0, width, height });
+ }
+ 
++namespace {
++
++    flip_view::State flipViewState;
++    bool flipHiddenPointer = false;
++
++    // Facts for the Flip view, all in game coordinates of the finished frame.
++    flip_view::Facts flipViewFacts(SDL_Point cursorPosition)
++    {
++        flip_view::Facts facts;
++        facts.width = gSdlTextureSurface->w;
++        facts.height = gSdlTextureSurface->h;
++        facts.ticks = SDL_GetTicks();
++        // The view follows the hot spot, not the corner of the cursor art.
++        const SDL_Point drawn = mouseGetCursorDrawPosition();
++        mouseGetPosition(&facts.cursor.x, &facts.cursor.y);
++        facts.cursor.x += cursorPosition.x - drawn.x;
++        facts.cursor.y += cursorPosition.y - drawn.y;
++        facts.active = gProgramIsActive && !_moviePlaying();
++        if (!facts.active) {
++            return facts;
++        }
++        facts.magnified = flipMagnified();
++        facts.walkLayout = flipWalkEnabled();
++        facts.world = flipWorldShown();
++        if (facts.magnified || !facts.world) {
++            return facts;
++        }
++        facts.worldZoom = flipWorldZoom();
++        facts.walking = flipWalking();
++        if (int ms = flipRunFrameMs()) facts.strideFrame = ms * (flip_view::kStrideFrame / 0.1f) / 1000.0f;
++        facts.cursorActive = flipPointerActive();
++        facts.panning = flipPanning();
++        facts.combat = isInCombat();
++        // The bar is its own window at the bottom; keep it, and everything
++        // drawn over it, at 1:1 so the HUD never moves or shrinks. It stays
++        // on screen while CE disables its buttons (enemy turns, scripts).
++        if (flipInterfaceBarVisible()) facts.barHeight = INTERFACE_BAR_HEIGHT;
++        facts.hasFocus = flipWalkFocus(facts.focus);
++        return facts;
++    }
++
++} // namespace
++
++// Keep the same patch of scenery on the display when CE advances its
++// underlying 640x380 map by a whole scroll unit. Only the follow camera
++// nudges the crop; deliberate manual pans still reveal the full map.
++void flipViewScrolled(int dx, int dy)
++{
++    flipViewState.scrolled(dx, dy);
++}
++
++bool flipPointerOutsideView()
++{
++    return flipHiddenPointer;
++}
++
++void flipViewRecenter()
++{
++    flipViewState.recenter = true;
++}
++
++namespace {
++    // On a still screen, most frames would only repeat the picture that's
++    // already there. Skipping those saves battery. A picture repeats when the
++    // map or menu, the view of it and everything drawn over it are all the same.
++    class StillScreen {
++    public:
++        bool repeats(const flip_view::Plan& plan, bool sceneChanged)
++        {
++            const bool couldCompare = comparable;
++            // Movies, the marker and the docked status strip are drawn directly.
++            comparable = flipPadActive() && !_moviePlaying() && !plan.marker && !indicators.dock.w
++                && collectOverlay();
++            const bool same = comparable && couldCompare && !sceneChanged
++                && sameView(plan, shown) && sameOverlay(*overlay, *next);
++            const Uint32 now = SDL_GetTicks();
++            // Draw every picture twice, in case the display is one behind, and
++            // once a second after that, in case something else drew over it.
++            if (same && drawnTwice && now - drawnAt < 1000) return true;
++
++            drawnTwice = same;
++            drawnAt = now;
++            shown = plan;
++            std::swap(overlay, next);
++            return false;
++        }
++
++        void drawOverlay() const
++        {
++            if (comparable) flip_guide_detail::submit(gSdlRenderer, *overlay);
++            else flipOverlay(gSdlRenderer);
++        }
++
++#ifdef FLIP_VERIFY_SKIPPED_FRAMES
++        // Whether the overlay has changed since repeats() looked at it.
++        bool overlayMovedOn()
++        {
++            static Cache decided;
++            decided = *next;
++            return !collectOverlay() || !sameOverlay(decided, *next);
++        }
++#endif
++
++    private:
++        using Cache = flip_guide_detail::Cache;
++        Cache caches[2] {};
++        Cache* overlay = &caches[0]; // as last drawn, if comparable
++        Cache* next = &caches[1];
++        flip_view::Plan shown {};
++        bool comparable = false;
++        bool drawnTwice = false;
++        Uint32 drawnAt = 0;
++
++        // Collects what flipOverlay() would draw, or returns false if it doesn't fit.
++        bool collectOverlay()
++        {
++            next->rectCount = next->batchCount = next->overflow = 0;
++            flip_guide_detail::collecting = next;
++            flipOverlay(gSdlRenderer);
++            flip_guide_detail::collecting = nullptr;
++            return next->overflow == 0;
++        }
++
++        static bool sameOverlay(const Cache& a, const Cache& b)
++        {
++            return a.rectCount == b.rectCount && a.batchCount == b.batchCount
++                && memcmp(a.rects, b.rects, a.rectCount * sizeof(a.rects[0])) == 0
++                && memcmp(a.batches, b.batches, a.batchCount * sizeof(a.batches[0])) == 0;
++        }
++
++        static bool sameView(const flip_view::Plan& a, const flip_view::Plan& b)
++        {
++            return a.fullFrame == b.fullFrame && a.copies == b.copies
++                && memcmp(a.src, b.src, sizeof(a.src)) == 0 && memcmp(a.dst, b.dst, sizeof(a.dst)) == 0;
++        }
++    };
++    StillScreen stillScreen;
++
++    // Everything but the overlay.
++    void drawScene(const flip_view::Plan& plan, bool clear)
++    {
++        if (clear || shouldClearOutput()) {
++            SDL_RenderClear(gSdlRenderer);
++        }
++        if (plan.fullFrame) {
++            SDL_RenderCopy(gSdlRenderer, gSdlTexture, nullptr, nullptr);
++        } else {
++            for (int index = 0; index < plan.copies; ++index) {
++                SDL_RenderCopy(gSdlRenderer, gSdlTexture, &plan.src[index], &plan.dst[index]);
++            }
++        }
++        indicators.draw();
++        // render movie SDL texture if present
++        movieRenderDirectOverlay();
++        if (plan.marker) {
++            flip_view::drawMarker(gSdlRenderer, plan.markerAt);
++        }
++    }
++
++#ifdef FLIP_VERIFY_SKIPPED_FRAMES
++    // Rebuild skipped frames separately to catch changes missed by the
++    // damage tracker. Report a mismatch without disturbing the live frame.
++    class RepeatCheck {
++    public:
++        void drawn()
++        {
++            ++draws;
++            read(screen);
++            report();
++        }
++
++        void skipped(const flip_view::Plan& plan, SDL_Point cursorPosition, bool typing)
++        {
++            ++skips;
++            // Build it apart, so that a mistake in the real one isn't repaired.
++            if (renderer != gSdlRenderer) { // the engine makes a new one at startup
++                renderer = gSdlRenderer;
++                SDL_FreeSurface(surface);
++                surface = SDL_DuplicateSurface(gSdlTextureSurface);
++                texture = SDL_CreateTexture(gSdlRenderer, SDL_PIXELFORMAT_RGB888, SDL_TEXTUREACCESS_STREAMING,
++                    surface->w, surface->h);
++            }
++            std::swap(surface, gSdlTextureSurface);
++            std::swap(texture, gSdlTexture);
++            damageWholeFrame();
++            bool uploaded = false;
++            if (!updateFrameTexture(cursorPosition, !typing, uploaded)) say("F WRONG: can't rebuild\n");
++            drawScene(plan, typing);
++            flipOverlay(gSdlRenderer);
++            std::swap(surface, gSdlTextureSurface);
++            std::swap(texture, gSdlTexture);
++
++            read(rebuilt);
++            if (memcmp(screen, rebuilt, sizeof(screen)) != 0) {
++                int at = 0;
++                while (screen[at] == rebuilt[at]) ++at;
++                // A fade or hint may move on between the decision and this drawing.
++                if (stillScreen.overlayMovedOn()) ++movedOn;
++                else say("F WRONG at %d,%d\n", at % kWidth, at / kWidth);
++            }
++            report();
++        }
++
++    private:
++        static constexpr int kWidth = 640, kHeight = 480;
++        Uint32 screen[kWidth * kHeight] {}, rebuilt[kWidth * kHeight] {};
++        SDL_Renderer* renderer = nullptr;
++        SDL_Surface* surface = nullptr;
++        SDL_Texture* texture = nullptr;
++        int draws = 0, skips = 0, movedOn = 0;
++        Uint32 reportedAt = 0;
++
++        // One file for the whole run, however often the game starts.
++        template <typename... Args>
++        static void say(const char* format, Args... args)
++        {
++            static FILE* log = fopen("/out/skips.log", "a");
++            if (!log) log = stderr;
++            fprintf(log, format, args...);
++            fflush(log);
++        }
++
++        static void read(Uint32* pixels)
++        {
++            int width = 0, height = 0;
++            SDL_GetRendererOutputSize(gSdlRenderer, &width, &height);
++            if (width != kWidth || height != kHeight
++                || SDL_RenderReadPixels(gSdlRenderer, nullptr, SDL_PIXELFORMAT_ARGB8888, pixels, kWidth * 4) != 0)
++                say("F WRONG: can't read %dx%d\n", width, height);
++        }
++
++        void report()
++        {
++            if (SDL_GetTicks() - reportedAt < 1000) return;
++            reportedAt = SDL_GetTicks();
++            say("F drawn=%d skipped=%d moved-on=%d\n", draws, skips, movedOn);
++        }
++    };
++    RepeatCheck repeatCheck;
++#endif
++}
++
+ void renderFrame(SDL_Point cursorPosition)
+ {
+-    if (gSdlTextureSurface == nullptr || gSdlSurface == nullptr || !updateFrameTexture(cursorPosition)) {
++    if (gSdlTextureSurface == nullptr || gSdlSurface == nullptr) return;
++    // Magnify the finished scene and pointer together. Hit tests stay in game coordinates.
++    auto plan = flip_view::plan(flipViewState, flipViewFacts(cursorPosition));
++    SDL_Rect reader;
++    flip_view::Plan typing;
++    typing.copies = flipKeyboardView(typing.src, typing.dst);
++    if (typing.copies) {
++        // On-screen keyboard: only the text box and the board are shown.
++        plan = typing;
++        plan.fullFrame = false;
++    } else if (flipDialogView(reader)) {
++        // Reply reader: the speech and reply panels only, pointer included.
++        plan = {};
++        plan.fullFrame = false;
++        plan.src[0] = reader;
++        plan.dst[0] = { 0, 0, gSdlTextureSurface->w, gSdlTextureSurface->h };
++    } else if (flipPickerView(reader)) {
++        // Aimed Shot reader: the modal window enlarged, pointer included.
++        plan = {};
++        plan.fullFrame = false;
++        plan.src[0] = reader;
++        plan.dst[0] = { 0, 0, gSdlTextureSurface->w, gSdlTextureSurface->h };
++    }
++    indicators.prepare(plan);
++    bool uploaded = false;
++    if (!updateFrameTexture(cursorPosition, !typing.copies, uploaded)) return;
++    flipHiddenPointer = plan.marker;
++    flipSetView(plan.fullFrame, plan.src[0], plan.dst[0]);
++    flipSetIndicators(indicators.onScreen(plan));
++    if (stillScreen.repeats(plan, uploaded)) {
++#ifdef FLIP_VERIFY_SKIPPED_FRAMES
++        repeatCheck.skipped(plan, cursorPosition, typing.copies);
++#endif
+         return;
+     }
+ 
+-    if (shouldClearOutput()) {
+-        SDL_RenderClear(gSdlRenderer);
+-    }
+-    SDL_RenderCopy(gSdlRenderer, gSdlTexture, nullptr, nullptr);
+-    // render movie SDL texture if present
+-    movieRenderDirectOverlay();
++    drawScene(plan, typing.copies);
++    stillScreen.drawOverlay();
++#ifdef FLIP_VERIFY_SKIPPED_FRAMES
++    repeatCheck.drawn();
++#endif
+     SDL_RenderPresent(gSdlRenderer);
+     ++framesPresented;
+ }

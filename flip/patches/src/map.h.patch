@@ -1,0 +1,16 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/map.h b/src/map.h
+index 0b3c4a5be69e46f9dea3df7e33dd8618c63413c3..b01d9df2a29060b6cfd9d0365b4bd572c21a45d3 100644
+--- a/src/map.h
++++ b/src/map.h
+@@ -117,6 +117,7 @@ int mapLoadSaved(char* fileName);
+ int mapGetLoadedAreaId();
+ int mapSetTransition(MapTransition* transition);
+ int mapHandleTransition();
++bool mapTransitionPending();
+ int _map_save_in_game(bool isLeavingMap);
+ bool mapExitScriptsRunning();
+ int _map_save(bool isInGame = false);

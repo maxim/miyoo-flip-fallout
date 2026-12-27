@@ -1,0 +1,25 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/game_speed.cc b/src/game_speed.cc
+index 0841844d15cd086f64b2d485f3b6fb562d6ed962..9704b8e3670480a4ee90fa51828b972938c6a1d2 100644
+--- a/src/game_speed.cc
++++ b/src/game_speed.cc
+@@ -7,6 +7,7 @@
+ #include <cstdint>
+ 
+ #include "debug.h"
++#include "flip_place.h"
+ #include "game.h"
+ #include "kb.h"
+ #include "settings.h"
+@@ -77,6 +78,8 @@ static void updateControls()
+ 
+ static int effectivePercent()
+ {
++    if (flipPlaceHurry()) return 1000;
++
+     if (!settings.speed.enabled || !enabled || !gGameLoaded || pauseDepth != 0) {
+         return 100;
+     }

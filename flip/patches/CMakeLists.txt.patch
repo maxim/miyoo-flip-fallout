@@ -1,0 +1,23 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4a41021d61c5c808d0291ce6c923f5075f24e04b..7074e2ff7056e2cece40a99de85cd98a8170ebc3 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -98,6 +98,14 @@ set(FALLOUT_ENGINE_SOURCES
+     "src/dictionary.cc"
+     "src/dictionary.h"
+     "src/dinput.cc"
++    "src/flip_pad.cc"
++    "src/flip_pad.h"
++    "src/flip_assist.cc"
++    "src/flip_assist.h"
++    "src/flip_assist_engine.h"
++    "src/flip_hud.h"
++    "src/flip_place.cc"
++    "src/flip_place.h"
+     "src/dinput.h"
+     "src/display_monitor.cc"
+     "src/display_monitor.h"

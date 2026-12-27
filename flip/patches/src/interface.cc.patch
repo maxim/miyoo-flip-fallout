@@ -1,0 +1,45 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/interface.cc b/src/interface.cc
+index b693824478c448b42f2c16ff24feb8747eeae561..e01d7bbfa3982958c47fcdbf014713c7cdd395ab 100644
+--- a/src/interface.cc
++++ b/src/interface.cc
+@@ -957,6 +957,13 @@ static int counterAnimationBaseDelayMs()
+     return std::max(static_cast<int>(250.0 / settings.ui.anim_speed), 25);
+ }
+ 
++static bool gInterfaceHitPointsRoll = true;
++
++void interfaceSetHitPointsRoll(bool roll)
++{
++    gInterfaceHitPointsRoll = roll;
++}
++
+ // Render hit points.
+ //
+ // 0x45EBD8 intface_update_hit_points
+@@ -1018,7 +1025,7 @@ void interfaceRenderHitPoints(bool animate)
+ 
+     transitionPoints[count] = hp;
+ 
+-    if (animate) {
++    if (animate && gInterfaceHitPointsRoll) {
+         int delay = counterAnimationBaseDelayMs() / (abs(gInterfaceLastRenderedHitPoints - hp) + 1);
+         for (int index = 0; index < count; index++) {
+             interfaceRenderCounter(473 + gInterfaceBarContentOffset, 40, transitionPoints[index], transitionPoints[index + 1], transitionColors[index], delay);
+@@ -2541,6 +2548,13 @@ static void indicatorBarReset()
+     indicatorBarResetCustomTags();
+ }
+ 
++// The bar is a separate window above the HUD. It is rebuilt when game or
++// script states change, so presentation must resolve the current id each frame.
++int indicatorBarWindow()
++{
++    return gIndicatorBarIsVisible && !gInterfaceBarHidden ? gIndicatorBarWindow : -1;
++}
++
+ // Updates indicator bar.
+ //
+ // 0x4614CC refresh_box_bar_win

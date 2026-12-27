@@ -1,0 +1,329 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-27
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/pipboy.cc b/src/pipboy.cc
+index af16f14e0ef852845489ca46daebd1add0e5c4af..dcdd7a6474518ec6e7c37f317501049b36bcb100 100644
+--- a/src/pipboy.cc
++++ b/src/pipboy.cc
+@@ -23,6 +23,8 @@
+ #include "game_movie.h"
+ #include "game_sound.h"
+ #include "geometry.h"
++#include "flip_assist.h"
++#include "flip_pad.h"
+ #include "input.h"
+ #include "interface.h"
+ #include "kb.h"
+@@ -530,6 +532,126 @@ static void renderNavigationButtons(int _view_page, int totalPages, bool isSubPa
+     }
+ }
+ 
++// CE starts on the logo, with no page or valid list selection. Use CE's
++// actual tab after every dispatch (the alarm can restore the previous tab).
++constexpr int kPipLogo = -1;
++constexpr int kPipStatus = 0;
++constexpr int kPipMaps = 1;
++constexpr int kPipArchives = 2;
++constexpr int kPipAlarm = 4;
++constexpr int kPipTabButton = 500;
++constexpr int kPipRowWidth = 350;
++constexpr int kPipColumnWidth = kPipRowWidth / 2;
++static bool statusDisks; // shared by the pad focus and the native page indicator
++
++static void pipboyOpenStatusRow(bool disks, int row);
++static void pipboyPageStatus(int direction, bool quests, bool disks);
++
++struct PipboyNav {
++    int row = 0;
++    int location = 0;
++
++    bool statusDetail() const { return gPipboyTab == kPipStatus && (_stat_flag || _holo_flag); }
++    bool elevations() const { return gPipboyTab == kPipMaps && main_sub_mode; }
++
++    int count() const
++    {
++        switch (gPipboyTab) {
++        case kPipStatus:
++            if (statusDetail()) return 0;
++            return statusDisks ? gPipboyWindowHolodisksCount : gPipboyWindowQuestsCurrentPageCount;
++        case kPipMaps: return elevations() ? _map_count : _location_count;
++        case kPipArchives: return _view_page; // number of seen movies, not a page index
++        case kPipAlarm: return gPipboyRestOptionsCount;
++        default: return 0;
++        }
++    }
++
++    void refresh()
++    {
++        FlipNavState s;
++        s.kind = FlipNavKind::PipBoy;
++        s.active = flipNavActive();
++        s.showTabs = true;
++        strcpy(s.bLabel, statusDetail() || elevations() ? "Back" : "Close");
++        const bool columns = gPipboyTab == kPipStatus && !statusDetail();
++        int pageCount = 1;
++        if (columns) {
++            pageCount = statusDisks ? holodiskPages : totalPages;
++            if (gPipboyWindowQuestsCurrentPageCount && gPipboyWindowHolodisksCount) strcpy(s.lrLabel, "Col");
++        } else if (statusDetail()) {
++            pageCount = _holo_flag ? gPipboyHolodiskLastPage + 1 : totalPages;
++            if (pageCount > 1) strcpy(s.lrLabel, "Page");
++        } else if (gPipboyTab == kPipMaps) {
++            pageCount = totalPages;
++        }
++        s.showPages = pageCount > 1;
++        row = std::clamp(row, 0, std::max(0, count() - 1));
++        if (count() > 0) {
++            strcpy(s.aLabel, gPipboyTab == kPipAlarm ? "Rest" : gPipboyTab == kPipArchives ? "Play" : "Open");
++            // Text is drawn every other font line. Elevations skip the title
++            // and city; the alarm starts below the hit-point display.
++            const int first = gPipboyTab == kPipAlarm ? 5 : elevations() ? 4 : 2;
++            const int h = fontGetLineHeight();
++            Rect win;
++            windowGetRect(gPipboyWindow, &win);
++            s.focusRect = { win.left + PIPBOY_WINDOW_CONTENT_VIEW_X + (columns && statusDisks ? kPipColumnWidth : 0),
++                win.top + PIPBOY_WINDOW_CONTENT_VIEW_Y + (first + 2 * row) * h - 3,
++                columns && gPipboyWindowHolodisksCount ? kPipColumnWidth : kPipRowWidth, h + 6 };
++        }
++        flipNavSetState(s);
++    }
++
++    int dispatch(FlipNavCmd cmd)
++    {
++        if (cmd == FlipNavCmd::Cancel) {
++            if (statusDetail()) pipboyWindowHandleStatus(kPipList);
++            else if (elevations()) {
++                pipboyWindowHandleAutomaps(kPipList);
++                row = location;
++            } else return KEY_ESCAPE;
++        } else if (cmd == FlipNavCmd::TabNext || cmd == FlipNavCmd::TabPrev) {
++            constexpr int tabs[] = { kPipStatus, kPipMaps, kPipArchives, kPipAlarm };
++            const bool next = cmd == FlipNavCmd::TabNext;
++            int index = 0;
++            while (index < 4 && tabs[index] != gPipboyTab) ++index;
++            if (index == 4) index = next ? 3 : 0;
++            return kPipTabButton + tabs[(index + (next ? 1 : 3)) % 4];
++        } else if (gPipboyTab == kPipLogo) {
++            return kPipTabButton + kPipStatus;
++        } else if (cmd == FlipNavCmd::Up || cmd == FlipNavCmd::Down) {
++            row += cmd == FlipNavCmd::Up ? -1 : 1;
++        } else if (cmd == FlipNavCmd::Primary && row >= 0 && row < count()) {
++            if (gPipboyTab == kPipStatus) {
++                pipboyOpenStatusRow(statusDisks, row + 1);
++            } else if (gPipboyTab == kPipMaps && !elevations()) {
++                location = row;
++                pipboyWindowHandleAutomaps(row + 1);
++                row = 0;
++            } else {
++                // Button codes 507.. for lists, 510..523 for actual rest rows.
++                return (gPipboyTab == kPipAlarm ? 510 : 507) + row;
++            }
++        } else if (cmd == FlipNavCmd::Left || cmd == FlipNavCmd::Right
++            || cmd == FlipNavCmd::PageUp || cmd == FlipNavCmd::PageDown) {
++            const bool next = cmd == FlipNavCmd::Right || cmd == FlipNavCmd::PageDown;
++            if (gPipboyTab == kPipStatus && !statusDetail()) {
++                if (cmd == FlipNavCmd::Left || cmd == FlipNavCmd::Right) {
++                    if (statusDisks != next && gPipboyWindowQuestsCurrentPageCount && gPipboyWindowHolodisksCount) {
++                        statusDisks = next;
++                        pipboyWindowHandleStatus(kPipList); // replace the previous column's indicator
++                    }
++                } else {
++                    pipboyPageStatus(next ? 1 : -1, !statusDisks, statusDisks);
++                }
++            } else if (statusDetail() || gPipboyTab == kPipMaps) {
++                return next ? KEY_PAGE_DOWN : KEY_PAGE_UP;
++            }
++        }
++        return -1;
++    }
++};
++
+ // 0x497004
+ int pipboyOpen(PipboyOpenIntent intent)
+ {
+@@ -553,13 +675,18 @@ int pipboyOpen(PipboyOpenIntent intent)
+     mouseGetPositionInWindow(gPipboyWindow, &gPipboyPreviousMouseX, &gPipboyPreviousMouseY);
+     gPipboyLastEventTimestamp = getTicks();
+ 
+-    constexpr int kPipLogo = -1;
+-    constexpr int kPipStatus = 0;
+-    constexpr int kPipMaps = 1;
+-    constexpr int kPipTabButton = 500;
+     gPipboyTab = kPipLogo;
++    PipboyNav focus;
++    flipNavOpen(FlipNavKind::PipBoy);
++    flipNavSetPolling(true);
++    focus.refresh();
+     while (true) {
+         int keyCode = inputGetInput();
++        const auto cmd = flipNavTake();
++        if (cmd != FlipNavCmd::None && keyCode < 0) {
++            gPipboyLastEventTimestamp = getTicks();
++            keyCode = focus.dispatch(cmd);
++        }
+ 
+         if (intent == PipboyOpenIntent::Rest) {
+             keyCode = 504;
+@@ -574,6 +701,7 @@ int pipboyOpen(PipboyOpenIntent intent)
+             gPipboyPreviousMouseY = gPipboyMouseY;
+         } else {
+             if (getTicks() - gPipboyLastEventTimestamp > PIPBOY_IDLE_TIMEOUT) {
++                FlipNavPollGuard suspend(false);
+                 pipboyRenderScreensaver();
+ 
+                 gPipboyLastEventTimestamp = getTicks();
+@@ -582,6 +710,7 @@ int pipboyOpen(PipboyOpenIntent intent)
+         }
+ 
+         if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
++            FlipNavPollGuard suspend(false);
+             showQuitConfirmationDialog();
+             break;
+         }
+@@ -602,11 +731,13 @@ int pipboyOpen(PipboyOpenIntent intent)
+             // A rejected alarm must leave the previous page intact.
+             if (gPipboyTab == kPipStatus) {
+                 _view_page_quest = _view_page_holodisk = 0;
++                statusDisks = false;
+             }
+             if (gPipboyTab == kPipMaps) _view_page_automap_main = 0;
+             _PipFnctn[gPipboyTab](1024);
+             if (gPipboyTab == keyCode - kPipTabButton) {
+                 pipboySoundStop();
++                focus = {};
+             }
+         } else if (gPipboyTab != kPipLogo) {
+             if (keyCode >= 505 && keyCode <= 527) {
+@@ -622,9 +753,11 @@ int pipboyOpen(PipboyOpenIntent intent)
+             break;
+         }
+ 
++        focus.refresh();
+         scheduler.finishUpdate();
+     }
+ 
++    flipNavClose();
+     touch_set_touchscreen_mode(false);
+ 
+     pipboyWindowFree();
+@@ -679,7 +812,8 @@ static PipboyOpenIntent pipboyWindowInit(PipboyOpenIntent intent)
+     _rest_time = 0;
+     gPipboyCurrentLine = 0;
+     gPipboyWindowButtonCount = 0;
+-    gPipboyLinesCount = PIPBOY_WINDOW_CONTENT_VIEW_HEIGHT / fontGetLineHeight() - 1;
++    // Keep the native footer and its mouse target above the lower hint strip.
++    gPipboyLinesCount = (assist::kPipBottomBezel - PIPBOY_WINDOW_CONTENT_VIEW_Y) / fontGetLineHeight() - 1;
+     gPipboyWindowButtonStart = 0;
+     _hot_back_line = 0;
+ 
+@@ -1070,11 +1204,12 @@ static bool pipboyStepPage(int& page, int pages, int direction)
+     return true;
+ }
+ 
+-static void pipboyPageStatus(int direction)
++static void pipboyPageStatus(int direction, bool quests, bool disks)
+ {
+     // The two lists need not have the same number of pages.
+-    bool changed = pipboyStepPage(_view_page_quest, totalPages, direction);
+-    if (pipboyStepPage(_view_page_holodisk, holodiskPages, direction)) changed = true;
++    // The footer advances both; shoulders advance only the focused column.
++    bool changed = quests && pipboyStepPage(_view_page_quest, totalPages, direction);
++    if (disks && pipboyStepPage(_view_page_holodisk, holodiskPages, direction)) changed = true;
+     if (changed) {
+         soundPlayFile("ib1p1xx1");
+         pipboyWindowHandleStatus(kPipList);
+@@ -1184,11 +1319,11 @@ static void pipboyWindowHandleStatus(int userInput)
+ 
+         pipboyWindowRenderQuestLocationList(-1);
+         gPipboyWindowHolodisksCount = pipboyWindowRenderHolodiskList(-1);
+-        if (holodiskPages > totalPages) {
+-            renderPagination(_view_page_holodisk, holodiskPages);
+-        } else {
+-            renderPagination(_view_page_quest, totalPages);
++        // Show the page the shoulders will turn, even if the other column is longer.
++        if (!gPipboyWindowQuestsCurrentPageCount || !gPipboyWindowHolodisksCount) {
++            statusDisks = gPipboyWindowHolodisksCount > 0;
+         }
++        renderPagination(statusDisks ? _view_page_holodisk : _view_page_quest, statusDisks ? holodiskPages : totalPages);
+         // The mouse footer steps both columns, even when their pages differ.
+         renderListNavigation(_view_page_quest > 0 || _view_page_holodisk > 0,
+             _view_page_quest + 1 < totalPages || _view_page_holodisk + 1 < holodiskPages);
+@@ -1202,7 +1337,7 @@ static void pipboyWindowHandleStatus(int userInput)
+     const int direction = pipboyPageDirection(userInput);
+     if (!_stat_flag && !_holo_flag) {
+         if (direction) {
+-            pipboyPageStatus(direction);
++            pipboyPageStatus(direction, true, true);
+         } else if (gPipboyMouseX != 429) {
+             pipboyOpenStatusRow(gPipboyMouseX > 429, userInput);
+         }
+@@ -1925,6 +2060,7 @@ static void pipboyHandleVideoArchive(int eventCode)
+         }
+ 
+         if (gameMovieIsValid(movie)) {
++            FlipNavPollGuard suspend(false);
+             gameMoviePlay(movie, GameMovieFlags::FadeIn | GameMovieFlags::FadeOut | GameMovieFlags::PauseMusic);
+         } else {
+             debugPrint("\n ** Selected movie not found in list! **\n");
+@@ -2008,6 +2144,7 @@ static void pipboyHandleAlarmClock(int eventCode)
+         } else {
+             soundPlayFile("iisxxxx1");
+ 
++            FlipNavPollGuard suspend(false);
+             // You cannot rest at this location!
+             const char* text = getmsg(&gPipboyMessageList, &gPipboyMessageListItem, 215);
+             showDialogBox(text, nullptr, 0, 192, 135, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
+@@ -2016,7 +2153,7 @@ static void pipboyHandleAlarmClock(int eventCode)
+             // appropriate handler (not the alarm clock).
+             gPipboyTab = gPipboyPrevTab;
+         }
+-    } else if (eventCode >= 4 && eventCode <= 17) {
++    } else if (eventCode >= 4 && eventCode < 4 + gPipboyRestOptionsCount) {
+         soundPlayFile("ib1p1xx1");
+ 
+         pipboyWindowRenderRestOptions(eventCode - 3);
+@@ -2149,14 +2286,14 @@ static void pipboyWindowCreateButtons(int start, int count, bool createBottomNav
+                 break;
+             }
+ 
+-            _HotLines[index] = buttonCreate(gPipboyWindow, 254, y, 350, height, -1, -1, -1, eventCode, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
++            _HotLines[index] = buttonCreate(gPipboyWindow, PIPBOY_WINDOW_CONTENT_VIEW_X, y, kPipRowWidth, height, -1, -1, -1, eventCode, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+             y += height * 2;
+             eventCode += 1;
+         }
+     }
+ 
+     if (createBottomNavigationButton) {
+-        _button = buttonCreate(gPipboyWindow, 254, height * gPipboyLinesCount + PIPBOY_WINDOW_CONTENT_VIEW_Y, 350, height, -1, -1, -1, 528, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
++        _button = buttonCreate(gPipboyWindow, PIPBOY_WINDOW_CONTENT_VIEW_X, height * gPipboyLinesCount + PIPBOY_WINDOW_CONTENT_VIEW_Y, kPipRowWidth, height, -1, -1, -1, 528, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);
+         _hot_back_line = _button != -1;
+     }
+ }
+@@ -2211,6 +2348,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+         RestDepthGuard() { pipboyRestDepth++; }
+         ~RestDepthGuard() { pipboyRestDepth--; }
+     } restDepthGuard;
++    FlipNavPollGuard suspend(false);
++    FlipKeyScope interrupt(FlipKeyKind::RestInterrupt);
+ 
+     gameMouseSetCursor(MOUSE_CURSOR_WAIT_WATCH);
+ 
+@@ -2257,7 +2396,7 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+                 }
+ 
+                 if (!rc) {
+-                    int keyCode = inputGetInput();
++                    int keyCode = interrupt.poll();
+                     if (keyCode == KEY_ESCAPE) {
+                         rc = scriptHooks_RestTimer(lastRestTimerGameTime, REST_EVENT_TYPE_CANCEL, hours, minutes);
+                     } else if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+@@ -2300,7 +2439,7 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+ 
+                 unsigned int projectedGameTime = (unsigned int)((double)hour / hourRestIterations * (hours * GAME_TIME_TICKS_PER_HOUR) + gameTime);
+                 if (!rc) {
+-                    int keyCode = inputGetInput();
++                    int keyCode = interrupt.poll();
+                     if (keyCode == KEY_ESCAPE) {
+                         rc = scriptHooks_RestTimer(lastRestTimerGameTime, REST_EVENT_TYPE_CANCEL, hours, minutes);
+                     } else if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {

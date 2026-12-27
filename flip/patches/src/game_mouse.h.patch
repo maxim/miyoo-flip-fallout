@@ -1,0 +1,16 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-21
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/game_mouse.h b/src/game_mouse.h
+index 081da2185765fb3f5b92c68fcd320ee3b7b1744a..6cb20cc0aeb6ce1cea438eaad68f450046af08e4 100644
+--- a/src/game_mouse.h
++++ b/src/game_mouse.h
+@@ -104,6 +104,7 @@ Object* gameMouseGetObjectUnderCursor(ObjectType objectType, bool includeDude, M
+ void gmouse_set_mapper_mode(int mode);
+ void gameMouseSetMode(GameMouseMode mode);
+ GameMouseMode gameMouseGetMode();
++bool gameMouseAllowsWalk();
+ void gameMouseCycleMode();
+ void _gmouse_3d_refresh();
+ void gameMouseResetBouncingCursorFrmId();

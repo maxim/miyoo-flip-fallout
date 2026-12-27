@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:27:27 -0500
+Subject: [PATCH] Prevent moving a bag into itself
+
+Moving a container into itself or one of its contents would leave
+a loop in the inventory. Check the destination's owners before
+removing anything, while the full chain is still available.
+
+diff --git a/src/inventory.cc b/src/inventory.cc
+index 3047b82b78b1363ddb49916179189103e6970f38..8eaa955fa9ccef439c99b94215a91669fa9bdd6c 100644
+--- a/src/inventory.cc
++++ b/src/inventory.cc
+@@ -1326,6 +1326,16 @@ static FrmId getTargetDisplayFrmId()
+     return buildPartyDisplayFrmId();
+ }
+ 
++// Both panes can be browsing nested bags. Reject a move before removing
++// the item, while the complete chain of owners is still available.
++static bool inventoryWouldCycle(Object* item, Object* destination)
++{
++    for (Object* owner = destination; owner != nullptr; owner = owner->owner) {
++        if (owner == item) return true;
++    }
++    return false;
++}
++
+ static void resetTargetStack(Object* target)
+ {
+     _target_curr_stack = 0;
+@@ -5124,7 +5134,7 @@ int inventoryOpenLooting(Object* looter, Object* target)
+                 int maxCarryWeight = critterGetStat(recipient, STAT_CARRY_WEIGHT);
+                 int currentWeight = objectGetInventoryWeight(recipient);
+                 int newInventoryWeight = objectGetInventoryWeight(target);
+-                if (newInventoryWeight <= maxCarryWeight - currentWeight) {
++                if (!inventoryWouldCycle(target, recipient) && newInventoryWeight <= maxCarryWeight - currentWeight) {
+                     itemMoveAll(target, recipient);
+                     // Take All moves even the bag the target pane was inside.
+                     resetTargetStack(target);
+@@ -5333,6 +5343,7 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+ {
+     assert(stealXpOverridePtr != nullptr);
+     *stealXpOverridePtr = -1;
++    if (inventoryWouldCycle(item, isPlanting ? targetObj : _inven_dude)) return INVENTORY_MOVE_RESULT_FAILED;
+ 
+     bool needRefresh = true;
+ 
+@@ -5717,6 +5728,8 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
+ // 0x475070 barter_move_from_table_inventory
+ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Object* npc, Object* sourceTable, bool fromDude)
+ {
++    if (inventoryWouldCycle(item, fromDude ? _inven_dude : npc)) return;
++
+     Rect rect;
+     if (fromDude) {
+         rect.left = INVENTORY_TRADE_INNER_LEFT_SCROLLER_X_PAD;
+@@ -6272,7 +6285,7 @@ static void _container_exit(int keyCode, int inventoryWindowType)
+ // 0x476464
+ static int _drop_into_container(Object* container, Object* item, int sourceIndex, Object** itemSlot, int quantity)
+ {
+-    if (!scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_CONTAINER, item, container)) {
++    if (inventoryWouldCycle(item, container) || !scriptHooks_InventoryMove(HOOK_INVENTORYMOVE_CONTAINER, item, container)) {
+         return -1;
+     }
+ 

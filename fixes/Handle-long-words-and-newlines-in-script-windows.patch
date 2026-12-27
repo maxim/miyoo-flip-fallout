@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:25:59 -0500
+Subject: [PATCH] Handle long words and newlines in script windows
+
+A word wider than a line could hang the game. Looking for a space
+sent the wrapper back to the start of the same word. A newline
+could also leave it stuck on the same character.
+
+Split an oversized word where it stops fitting, keeping at least
+one character. Stop backing up at the start of the line and skip
+the newline after emitting a line.
+
+diff --git a/src/window.cc b/src/window.cc
+index 7e920c0a5e98df49d619c37c47574d699d5896fd..42d4dc4859af7615d07fdca46e35eb86538322b2 100644
+--- a/src/window.cc
++++ b/src/window.cc
+@@ -1,5 +1,6 @@
+ #include "window.h"
+ 
++#include <algorithm>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -1146,7 +1147,8 @@ char** windowWordWrap(char* string, int maxLength, int indent, int* substringLis
+             width += fontGetLetterSpacing();
+             pch++;
+         } else {
+-            while (width > maxLength) {
++            char* rest = std::max(pch, start + 1); // what doesn't fit on this line
++            while (width > maxLength && pch != start) {
+                 width -= fontGetCharacterWidth(*pch & 0xFF);
+                 pch--;
+             }
+@@ -1155,6 +1157,12 @@ char** windowWordWrap(char* string, int maxLength, int indent, int* substringLis
+                 while (pch != start && *pch != ' ') {
+                     pch--;
+                 }
++
++                // CE: a word longer than the line has no space to break at, and
++                // used to repeat forever.
++                if (*pch != ' ') {
++                    pch = rest;
++                }
+             }
+ 
+             if (substringList != nullptr) {
+@@ -1169,8 +1177,12 @@ char** windowWordWrap(char* string, int maxLength, int indent, int* substringLis
+ 
+             substringList[substringListLength] = substring;
+ 
+-            while (*pch == ' ') {
+-                pch++;
++            if (*pch == '\n') {
++                pch++; // CE: also repeated forever
++            } else {
++                while (*pch == ' ') {
++                    pch++;
++                }
+             }
+ 
+             width = 0;

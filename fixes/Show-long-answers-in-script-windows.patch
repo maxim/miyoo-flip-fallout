@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:25:59 -0500
+Subject: [PATCH] Show long answers in script windows
+
+In Fallout et tu, "Tell me about" answers stopped after 79
+characters. The printrect opcode copied every value through an
+80-byte buffer, even when the script already supplied a string.
+
+Pass strings through directly and keep the buffer for numbers.
+If the answer would extend below the window, move its first line
+up just enough to fit, without going above the top.
+
+diff --git a/src/interpreter_lib.cc b/src/interpreter_lib.cc
+index e0a5c74a917fc82fa9b8d85888e238078aefecc3..70d90e1531e524e30af3937c91fbb4478ebfc2a0 100644
+--- a/src/interpreter_lib.cc
++++ b/src/interpreter_lib.cc
+@@ -356,20 +356,23 @@ static void opPrintRect(Program* program)
+     int width = programStackPopInteger(program);
+ 
+     ProgramValue value = programStackPopValue(program);
+-    char string[80];
++    // CE cut strings to 79 characters, but Fallout 1's answers to "Tell me
++    // about" are up to 324 long. No std::string: programFatalError longjmps.
++    char number[80] = "";
++    char* text = number;
+     switch (value.opcode & VALUE_TYPE_MASK) {
+     case VALUE_TYPE_STRING:
+-        snprintf(string, sizeof(string), "%s", programGetString(program, value.opcode, value.integerValue));
++        text = programGetString(program, value.opcode, value.integerValue);
+         break;
+     case VALUE_TYPE_FLOAT:
+-        snprintf(string, sizeof(string), "%.5f", value.floatValue);
++        snprintf(number, sizeof(number), "%.5f", value.floatValue);
+         break;
+     case VALUE_TYPE_INT:
+-        snprintf(string, sizeof(string), "%d", value.integerValue);
++        snprintf(number, sizeof(number), "%d", value.integerValue);
+         break;
+     }
+ 
+-    if (!scriptWindowPrintRect(string, width, textAlignment)) {
++    if (!scriptWindowPrintRect(text, width, textAlignment)) {
+         programFatalError("Error in printrect");
+     }
+ }
+diff --git a/src/window.cc b/src/window.cc
+index 42d4dc4859af7615d07fdca46e35eb86538322b2..e68b043000d315fdf1edeb0b16774f046e073f50 100644
+--- a/src/window.cc
++++ b/src/window.cc
+@@ -1265,6 +1265,14 @@ bool scriptWindowPrintRect(char* string, int wrapWidth, TextAlignment textAlignm
+     int height = windowGetHeight(managedWindow->window);
+     int x = managedWindow->cursorX;
+     int y = managedWindow->cursorY;
++
++    // Text too tall for the space below the cursor starts higher up instead
++    // of losing its last line.
++    int lineCount;
++    char** lines = windowWordWrap(string, width, 0, &lineCount);
++    windowFreeWordList(lines, lineCount);
++    y = std::clamp(height - lineCount * fontGetLineHeight(), 0, std::max(y, 0));
++
+     ColorWithFlags color = scriptWindowGetTextColor() | DRAW_TEXT_FLAG_NO_BG;
+     windowWrapLineWithSpacing(managedWindow->window, string, width, height, x, y, color, textAlignment, 0);
+ 

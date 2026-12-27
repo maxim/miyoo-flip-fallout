@@ -1,0 +1,44 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-27
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/mainmenu.cc b/src/mainmenu.cc
+index b7d3a53010b5b69d895d938ba22de991205b7b8c..691fa8912ea0143c1c53d5c6190e7b22cfb4e416 100644
+--- a/src/mainmenu.cc
++++ b/src/mainmenu.cc
+@@ -15,6 +15,7 @@
+ #include "game.h"
+ #include "game_sound.h"
+ #include "geometry.h"
++#include "flip_pad.h"
+ #include "input.h"
+ #include "kb.h"
+ #include "mouse.h"
+@@ -436,7 +437,7 @@ static void mainMenuDrawBuildInfo(const MainMenuLayout& layout, const MainMenuOf
+     int len = fontGetStringWidth(version);
+     windowDrawText(gMainMenuWindow, version, 0, mainMenuGetAnchoredRightX(layout, MAIN_MENU_FOOTER_RIGHT_MARGIN, len), mainMenuGetAnchoredY(layout, MAIN_MENU_VERSION_Y), versionFontSettings | (DRAW_TEXT_FLAG_NO_BG | DRAW_TEXT_FLAG_OVERFLOW));
+ 
+-    char commitHash[VERSION_MAX] = "BUILD HASH: ";
++    char commitHash[VERSION_MAX + 32] = "MIYOO FLIP: ";
+     strcat(commitHash, _BUILD_HASH);
+     len = fontGetStringWidth(commitHash);
+     windowDrawText(gMainMenuWindow, commitHash, 0, mainMenuGetAnchoredRightX(layout, MAIN_MENU_FOOTER_RIGHT_MARGIN, len), mainMenuGetAnchoredY(layout, MAIN_MENU_BUILD_HASH_Y), versionFontSettings | (DRAW_TEXT_FLAG_NO_BG | DRAW_TEXT_FLAG_OVERFLOW));
+@@ -808,6 +809,9 @@ MainMenuOption mainMenuWindowHandleEvents()
+ 
+     unsigned int tick = getTicks();
+ 
++    FlipButtonPicker picker(FlipPickerKind::MainMenu);
++    for (int btn : gMainMenuButtons) picker.addButton(gMainMenuWindow, btn);
++
+     MainMenuOption rc = MainMenuOption::Invalid;
+     while (rc == MainMenuOption::Invalid) {
+         if (gMainMenuExitRequested) {
+@@ -815,7 +819,7 @@ MainMenuOption mainMenuWindowHandleEvents()
+             _game_user_wants_to_quit = GAME_QUIT_REQUEST_EXIT;
+         }
+ 
+-        int keyCode = inputGetInput();
++        int keyCode = picker.poll();
+ 
+         for (MainMenuButton buttonIndex = MAIN_MENU_BUTTON_FIRST; buttonIndex < MAIN_MENU_BUTTON_COUNT; buttonIndex++) {
+             int buttonKeyCode = mainMenuButtonSpecs[buttonIndex].keyCode;

@@ -1,0 +1,45 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/map.cc b/src/map.cc
+index 0ecdcaccfd779be50398422368d1ff4ee4095a74..e7d54b5acdae5edbb9624019a3722a9dc98b149b 100644
+--- a/src/map.cc
++++ b/src/map.cc
+@@ -1,4 +1,5 @@
+ #include "map.h"
++#include "flip_pad.h"
+ 
+ #include <assert.h>
+ #include <stdio.h>
+@@ -913,6 +914,8 @@ int mapLoadById(Map map)
+ // 0x482B74 map_load_file
+ static int mapLoad(File* stream)
+ {
++    flipLeaveMap();
++
+     int mapLoadSoundId = 0;
+     if (!settings.system.executableIsMapper()) {
+         _map_save_in_game(true);
+@@ -1395,6 +1398,11 @@ int mapSetTransition(MapTransition* transition)
+     return 0;
+ }
+ 
++bool mapTransitionPending()
++{
++    return gMapTransition.map != 0;
++}
++
+ // 0x4835F8
+ int mapHandleTransition()
+ {
+@@ -1402,6 +1410,9 @@ int mapHandleTransition()
+         return 0;
+     }
+ 
++    // A held step onto an exit must not continue in the new area.
++    flipBlockWalk();
++
+     gameMouseObjectsHide();
+ 
+     gameMouseSetCursor(MOUSE_CURSOR_NONE);

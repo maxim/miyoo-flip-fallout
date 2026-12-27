@@ -1,0 +1,105 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/main.cc b/src/main.cc
+index 1a82f925614a688985ea132e227e8738b25ecbd3..983b1f3e2a8d07d883ae05f1af0bf14761cbfb94 100644
+--- a/src/main.cc
++++ b/src/main.cc
+@@ -1,4 +1,6 @@
+ #include "main.h"
++#include "flip_pad.h"
++#include "flip_place.h"
+ 
+ #include <algorithm>
+ #include <limits.h>
+@@ -61,6 +63,7 @@ static void mainRequestDevEndgameIfNeeded();
+ static void mainRunDevEndgameMovieIfNeeded();
+ static void mainLoop();
+ static void mainRunGameLoopAndCleanup();
++static void mainGoBackToPlace();
+ static void showDeath();
+ static void _main_death_voiceover_callback();
+ static int _mainDeathGrabTextFile(const char* fileName, char* dest);
+@@ -97,7 +100,8 @@ int falloutMain(int argc, char** argv)
+ 
+     // SFALL: Allow to skip intro movies
+     int skipOpeningMovies = settings.ui.skip_opening_movies;
+-    if (skipOpeningMovies < 1) {
++    const bool placeWaiting = flipPlaceWaiting();
++    if (skipOpeningMovies < 1 && !placeWaiting) {
+         gameMoviePlay(MOVIE_IPLOGO, GameMovieFlags::FadeIn);
+         gameMoviePlay(MOVIE_INTRO, GameMovieFlags::None);
+         gameMoviePlay(MOVIE_CREDITS, GameMovieFlags::None);
+@@ -107,6 +111,10 @@ int falloutMain(int argc, char** argv)
+         paletteFadeTo(gPaletteBlack);
+     }
+ 
++    if (placeWaiting) {
++        mainGoBackToPlace();
++    }
++
+     if (mainMenuWindowInit() == 0) {
+         bool done = false;
+         while (!done) {
+@@ -420,8 +428,10 @@ static void mainLoop()
+ 
+     scriptsEnable();
+ 
+-    while (_game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE) {
+-        int keyCode = inputGetInput();
++    flipInWorld(true);
++    flipPlaceInGame(true);
++    while (_game_user_wants_to_quit == GAME_QUIT_REQUEST_NONE || flipPlaceReached()) {
++        int keyCode = flipPlayInput(false);
+ 
+         // SFALL: MainLoopHook.
+         sfall_gl_scr_process_main();
+@@ -442,10 +452,14 @@ static void mainLoop()
+             _game_user_wants_to_quit = GAME_QUIT_REQUEST_MAIN_MENU;
+         }
+ 
++        flipPlaceKeep();
++
+         renderFpsCounter();
+         scheduler.finishUpdate();
+     }
+ 
++    flipPlaceInGame(false);
++    flipInWorld(false);
+     scriptsDisable();
+ 
+     if (cursorWasHidden) {
+@@ -471,6 +485,32 @@ static void mainRunGameLoopAndCleanup()
+     }
+ }
+ 
++// Straight back to where the player was when the Flip powered off, without the
++// main menu. Returns when that game ends, or if it can't be loaded.
++static void mainGoBackToPlace()
++{
++    main_loadgame_new();
++
++    int win = windowCreate(0, 0, screenGetWidth(), screenGetHeight(), COLOR_BLACK, WINDOW_MODAL | WINDOW_MOVE_ON_TOP);
++    windowRefresh(win);
++    colorPaletteLoad("color.pal");
++    const bool restored = flipPlaceRestore();
++    windowDestroy(win);
++
++    if (restored) {
++        // The world map opens next: don't fade in the area it was saved in.
++        if (mapTransitionPending()) {
++            paletteSetEntries(_cmap);
++        } else {
++            paletteFadeTo(_cmap);
++        }
++        mainRunGameLoopAndCleanup();
++    } else {
++        main_unload_new();
++        main_reset_system();
++    }
++}
++
+ // 0x48118C
+ static void showDeath()
+ {

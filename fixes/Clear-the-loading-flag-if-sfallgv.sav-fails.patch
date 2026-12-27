@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:25:39 -0500
+Subject: [PATCH] Clear the loading flag if sfallgv.sav fails
+
+A failed load could leave scripts thinking a game was still being
+loaded. The error path for sfallgv.sav closed the file but returned
+without clearing the flag. Reset it as on other load failures.
+
+diff --git a/src/loadsave.cc b/src/loadsave.cc
+index 802d0d0447541498430a980d3a0589e086b81433..8b58b5f87f487ac10bcb1e9fe76743d09fe9d4e4 100644
+--- a/src/loadsave.cc
++++ b/src/loadsave.cc
+@@ -2104,6 +2104,7 @@ static int lsgLoadGameInSlot(int slot)
+         bool loaded = sfallLoadGameData(_flptr);
+         fileClose(_flptr);
+         if (!loaded) {
++            _loadingGame = false;
+             return -1;
+         }
+     }

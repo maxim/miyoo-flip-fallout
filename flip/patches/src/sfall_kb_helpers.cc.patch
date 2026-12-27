@@ -1,0 +1,23 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-21
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/sfall_kb_helpers.cc b/src/sfall_kb_helpers.cc
+index 97a1037cce36cad004e17b398b83bb6dc84b528b..85ca55f63b1ed520b78143f4488771b0f80a4c8e 100644
+--- a/src/sfall_kb_helpers.cc
++++ b/src/sfall_kb_helpers.cc
+@@ -1,4 +1,5 @@
+ #include "sfall_kb_helpers.h"
++#include "flip_pad.h"
+ 
+ #include <SDL.h>
+ 
+@@ -311,7 +312,7 @@ bool sfall_kb_is_key_pressed(int key)
+     }
+ 
+     const Uint8* state = SDL_GetKeyboardState(nullptr);
+-    return state[scancode] != 0;
++    return state[scancode] != 0 || flipHeld(scancode);
+ }
+ 
+ void sfall_kb_press_key(int key)

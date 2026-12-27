@@ -1,0 +1,52 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-22
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/window.cc b/src/window.cc
+index e68b043000d315fdf1edeb0b16774f046e073f50..9227666267260af50ca390e0394ef6e6154cbdce 100644
+--- a/src/window.cc
++++ b/src/window.cc
+@@ -761,6 +761,43 @@ int scriptWindowHeight()
+     return gManagedWindows[gCurrentManagedWindowIndex].height;
+ }
+ 
++// A button its script still handles, or nullptr.
++static const ManagedButton* findLiveButton(const char* windowName, const char* buttonName)
++{
++    const int win = scriptWindowFindVisible(windowName);
++    for (const ManagedWindow& managedWindow : gManagedWindows) {
++        if (win == -1 || managedWindow.window != win) continue;
++        for (int index = 0; index < managedWindow.buttonsLength; index++) {
++            const ManagedButton& button = managedWindow.buttons[index];
++            if (compat_stricmp(button.name, buttonName) == 0 && button.program != nullptr
++                && button.procs[MANAGED_BUTTON_MOUSE_EVENT_BUTTON_UP] != 0) return &button;
++        }
++    }
++    return nullptr;
++}
++
++int scriptWindowFindVisible(const char* name)
++{
++    for (const ManagedWindow& managedWindow : gManagedWindows) {
++        if (managedWindow.window == -1 || compat_stricmp(managedWindow.name, name) != 0) continue;
++        const Window* window = windowGetWindow(managedWindow.window);
++        return window != nullptr && (window->flags & WINDOW_HIDDEN) == 0 ? managedWindow.window : -1;
++    }
++    return -1;
++}
++
++bool scriptWindowHasButton(const char* windowName, const char* buttonName)
++{
++    return findLiveButton(windowName, buttonName) != nullptr;
++}
++
++void scriptWindowClickButton(const char* windowName, const char* buttonName)
++{
++    const ManagedButton* button = findLiveButton(windowName, buttonName);
++    if (button == nullptr) return;
++    programExecuteProcedureAsync(button->program, button->procs[MANAGED_BUTTON_MOUSE_EVENT_BUTTON_UP]);
++}
++
+ // 0x4B7680
+ bool scriptWindowDraw()
+ {

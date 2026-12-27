@@ -1,0 +1,41 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/character_editor.cc b/src/character_editor.cc
+index 7cdab3c12efb37901e3be8b2274fbb3f712e9ade..8ab8e71bc442bfc3fbd1a2602a0749bb9134d7b7 100644
+--- a/src/character_editor.cc
++++ b/src/character_editor.cc
+@@ -25,6 +25,7 @@
+ #include "game_vars.h"
+ #include "geometry.h"
+ #include "graph_lib.h"
++#include "flip_pad.h"
+ #include "input.h"
+ #include "interface.h"
+ #include "item.h"
+@@ -898,10 +899,11 @@ int characterEditorShow(bool isCreationMode)
+         }
+     }
+ 
++    FlipKeyScope sheetKeys(gCharacterEditorIsCreationMode ? FlipKeyKind::CharacterCreation : FlipKeyKind::CharacterSheet);
+     int rc = -1;
+     while (rc == -1) {
+         _frame_time = getTicks();
+-        int keyCode = inputGetInput();
++        int keyCode = sheetKeys.poll();
+ 
+         convertMouseWheelToArrowKey(&keyCode);
+ 
+@@ -6178,9 +6180,10 @@ static int perkDialogHandleInput(int count, void (*refreshProc)())
+ 
+     int v7 = 0;
+ 
++    FlipKeyScope perkKeys(FlipKeyKind::PerkDialog);
+     int rc = 0;
+     while (rc == 0) {
+-        int keyCode = inputGetInput();
++        int keyCode = perkKeys.poll();
+         int v19 = 0;
+ 
+         convertMouseWheelToArrowKey(&keyCode);

@@ -1,0 +1,212 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:31:28 -0500
+Subject: [PATCH] Paginate Pip-Boy quests by wrapped line
+
+Long quest descriptions could run over the navigation buttons or
+off the page. Counting twelve quests per page ignored line breaks,
+and the loop advanced the line a second time after drawing it.
+Counting stopped early too, hiding later pages.
+
+Count every wrapped line at the selected location. Draw only the
+ones that fit above the footer on this page, carrying long entries
+over to the next page without changing their quest numbers.
+
+diff --git a/src/pipboy.cc b/src/pipboy.cc
+index 6c31035dc9094599ad5190328b02208d44ea86a4..cdbf9996fe764460915c7591937e6f817e34a900 100644
+--- a/src/pipboy.cc
++++ b/src/pipboy.cc
+@@ -81,7 +81,22 @@ const int PIPBOY_STATUS_QUEST_LINES = 19;
+ const int PIPBOY_STATUS_HOLODISK_LINES = 19;
+ const int PIPBOY_AUTOMAP_LINES = 19;
+ const int PIPBOY_AUTOMAP_SUB_LINES = 5;
+-const int PIPBOY_STATUS_QUESTLIST_LINES = 12;
++
++// Quest text starts below the title. The footer line is never a text slot.
++struct QuestPages {
++    static constexpr int firstLine = 3;
++    int footer;
++
++    bool contains(int page, int wrappedLine) const
++    {
++        return footer > firstLine && wrappedLine / (footer - firstLine) == page;
++    }
++
++    int count(int lines) const
++    {
++        return footer > firstLine && lines > 0 ? 1 + (lines - 1) / (footer - firstLine) : 1;
++    }
++};
+ 
+ enum Holiday : int {
+     HOLIDAY_NEW_YEAR,
+@@ -1286,13 +1301,10 @@ static void pipboyWindowQuestList(int selectedLocationIndex)
+ 
+     // Declare and initialize local variables
+     static int lastLocation = -1; // Store the last location passed, initialized to -1
+-    const int maxEntriesPerPage = PIPBOY_STATUS_QUESTLIST_LINES;
+ 
+     int index = 0;
+     int validQuestLocationCount = 0;
+-    int totalQuests = 0;
+-    int displayedQuests = 0;
+-    int number = 1 + (_view_page_questlist * maxEntriesPerPage);
++    int number = 1;
+ 
+     // If -1 is passed, use the last location
+     if (selectedLocationIndex == -1 && lastLocation != -1) {
+@@ -1358,82 +1370,42 @@ static void pipboyWindowQuestList(int selectedLocationIndex)
+     snprintf(formattedText, sizeof(formattedText), "%s %s", text2, text1);
+     pipboyDrawText(formattedText, PipboyTextOptions::Underline, COLOR_GREEN);
+ 
+-    if (gPipboyLinesCount >= 3) {
+-        gPipboyCurrentLine = 3;
+-    }
++    // Count wrapped lines, not quests. A single description can continue on
++    // the next page. Only pipboyDrawText advances the destination line.
++    const QuestPages pages { gPipboyLinesCount };
++    gPipboyCurrentLine = pages.firstLine;
++    int wrappedLines = 0;
++    const int location = questDescription->location;
++    for (; index < gQuestsCount && gQuestDescriptions[index].location == location; index++) {
++        const QuestDescription& quest = gQuestDescriptions[index];
++        const int progress = gGameGlobalVars[quest.gvar];
++        if (progress < quest.displayThreshold) continue;
+ 
+-    // Pagination logic
+-    int startIndex = _view_page_questlist * maxEntriesPerPage;
+-    int endIndex = startIndex + maxEntriesPerPage;
+-
+-    // Loop through the quests and display them
+-    for (; index < gQuestsCount; index++) {
+-        QuestDescription* questDescription = &(gQuestDescriptions[index]);
+-
+-        // If quest is valid and meets the display threshold
+-        if (gGameGlobalVars[questDescription->gvar] >= questDescription->displayThreshold) {
+-            // Count total valid quests for pagination
+-            totalQuests++;
+-
+-            // Skip quests that should be on a previous page
+-            if (displayedQuests < startIndex) {
+-                displayedQuests++;
+-                continue;
+-            }
+-
+-            // Stop processing if we've reached the page limit
+-            if (displayedQuests >= endIndex) {
+-                break;
+-            }
+-
+-            // Display the quest with numbering
+-            const char* text = getmsg(&gQuestsMessageList, &gPipboyMessageListItem, questDescription->description);
+-            char formattedText[1024];
+-            snprintf(formattedText, sizeof(formattedText), "%d. %s", number, text);
+-            number++;
+-
+-            short beginnings[WORD_WRAP_MAX_COUNT];
+-            short count;
+-            if (wordWrap(formattedText, 350, beginnings, &count) == 0) {
+-                for (int line = 0; line < count - 1; line++) {
+-                    char* beginning = formattedText + beginnings[line];
+-                    char* ending = formattedText + beginnings[line + 1];
+-                    char c = *ending;
+-                    *ending = '\0';
+-
+-                    PipboyTextOptions flags;
+-                    Color color;
+-                    if (gGameGlobalVars[questDescription->gvar] < questDescription->completedThreshold) {
+-                        flags = PipboyTextOptions::None;
+-                        color = COLOR_GREEN;
+-                    } else {
+-                        flags = PipboyTextOptions::StrikeThrough;
+-                        color = COLOR_LIGHT_GREEN_2;
+-                    }
+-
+-                    pipboyDrawText(beginning, flags, color);
+-                    *ending = c;
+-                    gPipboyCurrentLine++;
+-                }
+-            } else {
+-                debugPrint("\n ** Word wrap error in pipboy! **\n");
+-            }
+-
+-            // Only increment displayedQuests when a quest is printed
+-            displayedQuests++;
++        const char* text = getmsg(&gQuestsMessageList, &gPipboyMessageListItem, quest.description);
++        snprintf(formattedText, sizeof(formattedText), "%d. %s", number++, text);
++        short beginnings[WORD_WRAP_MAX_COUNT];
++        short count;
++        if (wordWrap(formattedText, 350, beginnings, &count) != 0) {
++            debugPrint("\n ** Word wrap error in pipboy! **\n");
++            continue;
+         }
+ 
+-        // Ensure we stop at the end of the current location's quests
+-        if (index != gQuestsCount - 1) {
+-            QuestDescription* nextQuestDescription = &(gQuestDescriptions[index + 1]);
+-            if (questDescription->location != nextQuestDescription->location) {
+-                break;
+-            }
++        const bool complete = progress >= quest.completedThreshold;
++        const int length = strlen(formattedText);
++        for (int line = 0; line + 1 < count; ++line) {
++            if (!pages.contains(_view_page_questlist, wrappedLines++)) continue;
++            if (gPipboyCurrentLine >= pages.footer) continue;
++            // wordWrap can return strlen + 1 as the final breakpoint.
++            char& end = formattedText[std::min<int>(beginnings[line + 1], length)];
++            const char saved = end;
++            end = '\0';
++            pipboyDrawText(formattedText + beginnings[line],
++                complete ? PipboyTextOptions::StrikeThrough : PipboyTextOptions::None,
++                complete ? COLOR_LIGHT_GREEN_2 : COLOR_GREEN);
++            end = saved;
+         }
+     }
+-
+-    // Calculate total pages for pagination
+-    totalPages = (totalQuests + maxEntriesPerPage - 1) / maxEntriesPerPage;
++    totalPages = pages.count(wrappedLines);
+ 
+     // Render navigation buttons for pagination
+     renderPagination(_view_page_questlist, totalPages);
+diff --git a/tests/pipboy_quest_pages_test.cc b/tests/pipboy_quest_pages_test.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..52276a84dc2b6929f519ac517d882055c9fb908d
+--- /dev/null
++++ b/tests/pipboy_quest_pages_test.cc
+@@ -0,0 +1,35 @@
++#include "../src/pipboy.cc"
++
++#include <cassert>
++
++namespace fallout {
++FrmImage::FrmImage() = default;
++FrmImage::~FrmImage() = default;
++} // namespace fallout
++
++int main()
++{
++    using fallout::QuestPages;
++
++    const QuestPages pages { 39 };
++    assert(pages.count(0) == 1 && pages.count(36) == 1 && pages.count(37) == 2);
++    assert(pages.count(72) == 2 && pages.count(73) == 3);
++    // Include a description longer than a page, spanning two boundaries.
++    int visited = 0;
++    for (int page = 0; page < pages.count(83); ++page) {
++        int dest = pages.firstLine;
++        int wrapped = 0;
++        for (int lines : { 2, 76, 5 }) {
++            for (int i = 0; i < lines; ++i, ++wrapped) {
++                if (!pages.contains(page, wrapped)) continue;
++                assert(wrapped == visited && dest < pages.footer);
++                visited++;
++                dest++;
++            }
++        }
++    }
++    assert(visited == 83);
++    const QuestPages tiny { 3 };
++    assert(tiny.count(40) == 1 && !tiny.contains(0, 0));
++    return 0;
++}

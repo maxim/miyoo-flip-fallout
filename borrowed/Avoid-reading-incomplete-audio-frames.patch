@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:25:07 -0500
+Subject: [PATCH] Avoid reading incomplete audio frames
+
+A sound can end partway through a sample frame. Reading a whole
+frame there can crash the mixer. Stop at the last complete frame
+or start again for a looping sound. Stop on a failed stream write
+rather than retrying it indefinitely.
+
+Adapted from cacuracaptors' Fallout 1 CE fix for the Miyoo Mini:
+https://github.com/cacuracaptors/fallout1-ce-miyoomini/commit/82a98c49
+Sustainable Use License 1.0. The original shortens the last write;
+this version only submits whole frames to SDL.
+
+diff --git a/src/audio_engine.cc b/src/audio_engine.cc
+index 2041ef16e89f32c652568f9887d1fb471f38e816..91768c26d7ed7f33045f9b1adccfc69bbe79f427 100644
+--- a/src/audio_engine.cc
++++ b/src/audio_engine.cc
+@@ -89,7 +89,22 @@ static void audioEngineMixin(void* userData, Uint8* stream, int length)
+                 }
+ 
+                 // TODO: Make something better than frame-by-frame convertion.
+-                SDL_AudioStreamPut(soundBuffer->stream, (unsigned char*)soundBuffer->data + soundBuffer->pos, srcFrameSize);
++                // SDL requires whole frames. Never read a partial tail beyond the allocation.
++                if (srcFrameSize <= 0 || soundBuffer->size < static_cast<unsigned int>(srcFrameSize)) {
++                    soundBuffer->playing = false;
++                    break;
++                }
++                if (soundBuffer->pos > soundBuffer->size - srcFrameSize) {
++                    if (!soundBuffer->looping) {
++                        soundBuffer->playing = false;
++                        break;
++                    }
++                    soundBuffer->pos = 0;
++                }
++                if (SDL_AudioStreamPut(soundBuffer->stream, (unsigned char*)soundBuffer->data + soundBuffer->pos, srcFrameSize) < 0) {
++                    soundBuffer->playing = false;
++                    break;
++                }
+                 soundBuffer->pos += srcFrameSize;
+ 
+                 int bytesRead = SDL_AudioStreamGet(soundBuffer->stream, buffer, remaining);

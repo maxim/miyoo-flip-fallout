@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:28:51 -0500
+Subject: [PATCH] Reject missing Pip-Boy quest locations
+
+An invalid location selection could read past the quest list.
+Skipping the last group looked one entry too far ahead, and the
+title still used the result when no group matched.
+
+Check for another entry before comparing locations. Return to
+the list if the selection no longer matches a visible quest.
+
+diff --git a/src/pipboy.cc b/src/pipboy.cc
+index 498145695a975c477935ab64df93c1346efbdee7..6c31035dc9094599ad5190328b02208d44ea86a4 100644
+--- a/src/pipboy.cc
++++ b/src/pipboy.cc
+@@ -1315,7 +1315,7 @@ static void pipboyWindowQuestList(int selectedLocationIndex)
+             validQuestLocationCount += 1;
+ 
+             // Skip quests in the same location
+-            for (; index < gQuestsCount; index++) {
++            for (; index + 1 < gQuestsCount; index++) {
+                 if (gQuestDescriptions[index].location != gQuestDescriptions[index + 1].location) {
+                     break;
+                 }
+@@ -1323,6 +1323,11 @@ static void pipboyWindowQuestList(int selectedLocationIndex)
+         }
+     }
+ 
++    if (index >= gQuestsCount) {
++        pipboyWindowHandleStatus(1024);
++        return;
++    }
++
+     // Clear previous buttons
+     pipboyWindowDestroyButtons();
+ 

@@ -1,0 +1,13 @@
+This is a modified version of Fallout 2 Community Edition, changed for the
+Miyoo Flip handheld. It isn't the original, and its authors don't support it.
+Please don't report problems with it to them.
+
+The original: https://github.com/fallout2-ce/fallout2-ce
+
+It's free of charge. The terms are in LICENSE, which is licenses/fallout2-ce.md
+in a built copy. The other files in licenses/ are for parts by others, and
+THIRD-PARTY.md says which.
+
+A built copy also has parts of sfall (GPL 3 or later) and of FISSION. I don't
+know of a permission to pass on all of that together. So build it for yourself,
+and please don't share the built engine, ce.dat or a packaged game.

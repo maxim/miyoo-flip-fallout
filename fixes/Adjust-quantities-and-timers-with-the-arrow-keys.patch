@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Sun, 27 Dec 2026 12:34:28 -0500
+Subject: [PATCH] Adjust quantities and timers with the arrow keys
+
+The Move Items and Set Timer dialogs ignored the arrow keys.
+Let Up and Down change the count by one item or ten seconds.
+Use Left and Right for ten items or a minute, keeping the same
+limits as the on-screen buttons.
+
+diff --git a/src/inventory.cc b/src/inventory.cc
+index a639299ae9d43177811b951cabec15797f9d1241..a70d44e75a9bd6159e36d4326d5eb4fcda69db82 100644
+--- a/src/inventory.cc
++++ b/src/inventory.cc
+@@ -6511,6 +6511,19 @@ static int inventoryQuantitySelect(int inventoryWindowType, Object* item, int ma
+ 
+             soundPlayFile("iisxxxx1");
+ 
++        } else if (keyCode == KEY_ARROW_UP || keyCode == KEY_ARROW_DOWN
++            || keyCode == KEY_ARROW_RIGHT || keyCode == KEY_ARROW_LEFT) {
++            const bool timer = inventoryWindowType != INVENTORY_WINDOW_TYPE_MOVE_ITEMS;
++            const int small = timer ? 10 : 1;
++            const int large = timer ? 60 : 10;
++            int step = keyCode == KEY_ARROW_UP || keyCode == KEY_ARROW_DOWN ? small : large;
++            if (keyCode == KEY_ARROW_DOWN || keyCode == KEY_ARROW_LEFT) step = -step;
++
++            isTyping = false;
++            value = std::clamp(value + step, min, max);
++            if (timer) value -= value % 10;
++            _draw_amount(value, inventoryWindowType);
++            continue;
+         } else if (keyCode == 5000 || keyCode == KEY_LOWERCASE_A) {
+             if (keyCode == KEY_LOWERCASE_A) {
+                 soundPlayFile("ib1p1xx1");

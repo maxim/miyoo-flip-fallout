@@ -1,0 +1,24 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-23
+Subject: Changes for the Miyoo Flip
+
+diff --git a/src/interface.h b/src/interface.h
+index 9c89f985e36e7d9196bda5b3118234d4f2998a39..535055347ee2659b6056ae4e90c8a7880902b3c2 100644
+--- a/src/interface.h
++++ b/src/interface.h
+@@ -55,6 +55,7 @@ void interfaceBarDisable();
+ bool interfaceBarEnabled();
+ void interfaceBarRefresh();
+ void interfaceRenderHitPoints(bool animate);
++void interfaceSetHitPointsRoll(bool roll); // false: always show new hit points at once
+ void interfaceRenderArmorClass(bool animate);
+ void interfaceRenderActionPoints(int actionPointsLeft, int bonusActionPoints);
+ int interfaceGetCurrentHitMode(HitMode* hitMode, bool* aiming);
+@@ -71,6 +72,7 @@ void interfaceBarEndButtonsHide(bool animated);
+ void interfaceBarEndButtonsRenderGreenLights();
+ void interfaceBarEndButtonsRenderRedLights();
+ int indicatorBarRefresh();
++int indicatorBarWindow();
+ bool indicatorBarShow();
+ bool indicatorBarHide();
+ bool interface_get_current_attack_mode(HitMode* hitMode);
