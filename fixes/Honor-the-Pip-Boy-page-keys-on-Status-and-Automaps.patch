@@ -13,7 +13,7 @@ runs out. Rebuild the buttons for the visible rows, including the
 footer, and ignore selections outside the current page.
 
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index 42712cf87306605566d616f55b68d70a74559619..3b1779084ae0550e0ebe2fd966140c0ba4b4ad52 100644
+index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c5b5d679a 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
 @@ -419,9 +419,6 @@ int _location_count;

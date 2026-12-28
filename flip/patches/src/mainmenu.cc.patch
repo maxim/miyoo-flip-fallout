@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-27
+Date: 2026-12-28
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/mainmenu.cc b/src/mainmenu.cc
-index b7d3a53010b5b69d895d938ba22de991205b7b8c..691fa8912ea0143c1c53d5c6190e7b22cfb4e416 100644
+index 650e65ec15a59743818d52bd56ff5b1f6b1686d2..7d80253c39ba2bbae8f6fc76459e5805a44bf468 100644
 --- a/src/mainmenu.cc
 +++ b/src/mainmenu.cc
 @@ -15,6 +15,7 @@

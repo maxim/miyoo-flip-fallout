@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-23
+Date: 2026-12-28
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/dbox.cc b/src/dbox.cc
-index 22ed99fc66c69d92bab7eb530e2afc55b251afa0..9a91c123a7314195c69cc950a06df95fba31d886 100644
+index bfa9dfc9242d73487bcfdfeef0556734f535184b..5b2ac98ba15158c982ff028b61bfe71e77fd589a 100644
 --- a/src/dbox.cc
 +++ b/src/dbox.cc
 @@ -14,6 +14,7 @@
@@ -17,7 +17,7 @@ index 22ed99fc66c69d92bab7eb530e2afc55b251afa0..9a91c123a7314195c69cc950a06df95f
 @@ -460,11 +461,13 @@ int runTextInput(int win, std::string& text, int maxLength, int x, int y,
      scheduler.presentNow();
  
-     beginTextInput();
+     beginTextInput(win, x, y, std::max(lastDrawnWidth, 100), lineHeight);
 +    FlipTextEntry flipKeyboard(win, { 0, 0, windowWidth, windowGetHeight(win) });
  
      int keyPressCount = 0;

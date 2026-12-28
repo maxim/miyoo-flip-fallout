@@ -11,7 +11,7 @@ Check for another entry before comparing locations. Return to
 the list if the selection no longer matches a visible quest.
 
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index 498145695a975c477935ab64df93c1346efbdee7..6c31035dc9094599ad5190328b02208d44ea86a4 100644
+index 2b94cfd3671ff90dea2273c94e6086f5d60d62a0..c7b8040fe3ddaa80a29ed8149e5f209085bcf6e8 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
 @@ -1315,7 +1315,7 @@ static void pipboyWindowQuestList(int selectedLocationIndex)

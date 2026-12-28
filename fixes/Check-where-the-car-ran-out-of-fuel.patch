@@ -8,7 +8,7 @@ there even when the party was out in the wilderness. Look up the
 area at the party's position instead of the cursor's.
 
 diff --git a/src/worldmap.cc b/src/worldmap.cc
-index 43f3e248884838c5c42482bdbb5c75086c519d62..9c58face8d7328ee8e7c4b43a9a25dae58bd3859 100644
+index 9aaabf87847c0428b4345015c7716e1a5859d9e3..ae37b6a8286db5de0d9c1b2e6a55c8a01149ca33 100644
 --- a/src/worldmap.cc
 +++ b/src/worldmap.cc
 @@ -3641,7 +3641,8 @@ static int wmWorldMapFunc(int a1)

@@ -18,11 +18,11 @@ Run everything from this folder. The card commands are for a Mac. On Linux, use 
 docker info --format '{{.Architecture}}'    # aarch64, or x86_64 with QEMU for Docker
 df -h .                                     # at least 4 GB free
 ls "path/to/Fallout 2"                      # master.dat and critter.dat, in capitals or not
-shasum -a 256 rpu_v2.4.34.zip Fallout1in2.zip
+shasum -a 256 rpu_v2.4.35.zip Fallout1in2.zip
 ```
 
-- `rpu_v2.4.34.zip`: `b8f8a9c900a553c4e781e74bcf805f5663bc37b3633ebfbebfc928b70470285e`
-- `rpu_v2.4.35.zip`, which works too: `6dd7ce01dc02f533f2c178312a0f32cbfd59b60630c2f29b5d4d13d445b72bf8`
+- `rpu_v2.4.35.zip`: `6dd7ce01dc02f533f2c178312a0f32cbfd59b60630c2f29b5d4d13d445b72bf8`
+- `rpu_v2.4.34.zip`, which works too: `b8f8a9c900a553c4e781e74bcf805f5663bc37b3633ebfbebfc928b70470285e`
 - `Fallout1in2.zip` 2.0.3911: `7510d44b55db9f8945100321c859210cf4e77aa3beb4a3958d7c00c82bfc18ee`
 
 The games have to be in English. Fallout 1 needs the folders of both games.
@@ -41,7 +41,7 @@ One of these:
 
 ```sh
 ./package fallout2     "path/to/Fallout 2"
-./package fallout2-rpu "path/to/Fallout 2" path/to/rpu_v2.4.34.zip
+./package fallout2-rpu "path/to/Fallout 2" path/to/rpu_v2.4.35.zip
 ./package fallout1     "path/to/Fallout 2" path/to/Fallout1in2.zip "path/to/Fallout 1"
 ```
 
@@ -99,6 +99,18 @@ diskutil eject "$CARD"
 ```
 
 Success: five lines that end in `same`. To undo it, copy those five back from the same folder in `backup/`.
+
+To also go from Restoration Project 2.4.34 to 2.4.35, move the old `card/` away and package `fallout2-rpu` again, as in step 3. Do this before you eject the card, after the same backup and yes. Nothing that the game uses changed outside `mods` and `ddraw.ini`. Never use `--delete` on the whole game folder, because the saves are in its `data`.
+
+```sh
+NEW=card/Roms/ports/fo2rpu
+ls "$NEW/mods/rpu.dat" "$CARD/Roms/ports/fo2rpu/mods/rpu.dat"     # No such file: wrong folder, stop
+rsync -rt --delete "$NEW/mods/" "$CARD/Roms/ports/fo2rpu/mods/"
+rsync -rt "$NEW/ddraw.ini" "$CARD/Roms/ports/fo2rpu/"
+diff -rq "$NEW/mods" "$CARD/Roms/ports/fo2rpu/mods" && echo same
+```
+
+Saves work with both versions. To undo it, do the same with `NEW=backup/fo2rpu`.
 
 ## Change something
 

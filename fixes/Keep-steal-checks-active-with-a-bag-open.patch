@@ -12,10 +12,10 @@ bags for the transfer. Count the selected item, not its owner,
 when tracking what was taken or planted.
 
 diff --git a/src/inventory.cc b/src/inventory.cc
-index 8eaa955fa9ccef439c99b94215a91669fa9bdd6c..a639299ae9d43177811b951cabec15797f9d1241 100644
+index fca3e0c7d370788b71695096632dfad43653cf59..497d4044cc1083dd015c143ae555e71a0a19215e 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
-@@ -5198,47 +5198,26 @@ int inventoryOpenLooting(Object* looter, Object* target)
+@@ -5197,47 +5197,26 @@ int inventoryOpenLooting(Object* looter, Object* target)
                      inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
                  }
              } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
@@ -75,7 +75,7 @@ index 8eaa955fa9ccef439c99b94215a91669fa9bdd6c..a639299ae9d43177811b951cabec1579
                                  stealingXp += stealXpOverride >= 0 ? stealXpOverride : stealingXpBonus;
                                  stealingXpBonus += 10;
                              }
-@@ -5277,9 +5256,10 @@ int inventoryOpenLooting(Object* looter, Object* target)
+@@ -5276,9 +5255,10 @@ int inventoryOpenLooting(Object* looter, Object* target)
      itemMoveAll(hiddenBox, target);
      objectDestroy(hiddenBox, nullptr);
  
@@ -89,7 +89,7 @@ index 8eaa955fa9ccef439c99b94215a91669fa9bdd6c..a639299ae9d43177811b951cabec1579
  
          // SFALL: Display actual xp received.
          int xpGained;
-@@ -5395,6 +5375,10 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+@@ -5394,6 +5374,10 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
      bool immediate = _ctrl_pressed();
      _drag_item_loop(item, immediate);
  
@@ -100,7 +100,7 @@ index 8eaa955fa9ccef439c99b94215a91669fa9bdd6c..a639299ae9d43177811b951cabec1579
      InventoryMoveResult result = INVENTORY_MOVE_RESULT_FAILED;
  
      if (isPlanting) {
-@@ -5408,8 +5392,8 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+@@ -5407,8 +5391,8 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
  
              if (quantityToMove != -1) {
                  bool skipMove = false;
@@ -111,7 +111,7 @@ index 8eaa955fa9ccef439c99b94215a91669fa9bdd6c..a639299ae9d43177811b951cabec1579
                      if (stealResult == SkillStealResult::Caught) {
                          result = INVENTORY_MOVE_RESULT_CAUGHT_STEALING;
                      } else if (stealResult == SkillStealResult::Fail) {
-@@ -5439,8 +5423,8 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+@@ -5438,8 +5422,8 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
  
              if (quantityToMove != -1) {
                  bool skipMove = false;

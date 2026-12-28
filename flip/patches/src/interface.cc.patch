@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-23
+Date: 2026-12-28
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/interface.cc b/src/interface.cc
-index b693824478c448b42f2c16ff24feb8747eeae561..e01d7bbfa3982958c47fcdbf014713c7cdd395ab 100644
+index bbb33eff35b8d6e65c69fc7a8d3c3997c1707099..adbbd3fa4e6b5440f391a32866c03019d783af31 100644
 --- a/src/interface.cc
 +++ b/src/interface.cc
 @@ -957,6 +957,13 @@ static int counterAnimationBaseDelayMs()
@@ -29,7 +29,7 @@ index b693824478c448b42f2c16ff24feb8747eeae561..e01d7bbfa3982958c47fcdbf014713c7
          int delay = counterAnimationBaseDelayMs() / (abs(gInterfaceLastRenderedHitPoints - hp) + 1);
          for (int index = 0; index < count; index++) {
              interfaceRenderCounter(473 + gInterfaceBarContentOffset, 40, transitionPoints[index], transitionPoints[index + 1], transitionColors[index], delay);
-@@ -2541,6 +2548,13 @@ static void indicatorBarReset()
+@@ -2550,6 +2557,13 @@ static void indicatorBarReset()
      indicatorBarResetCustomTags();
  }
  

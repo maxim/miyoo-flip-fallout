@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-23
+Date: 2026-12-28
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/input.cc b/src/input.cc
-index 0cc3038d2c994d82d56859beba52428502021f11..f0cb34b87ef01569d2fca4e1cf458bf76e981687 100644
+index 48b4deb069e8388d5c50157579e338bb5bd99cc3..2d6ae2788b5d9bc185b0c171f5188ab2a5bd3170 100644
 --- a/src/input.cc
 +++ b/src/input.cc
 @@ -1,4 +1,6 @@

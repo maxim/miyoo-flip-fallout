@@ -9,7 +9,7 @@ before choosing which page to show. Allow one entry per map, the
 most the scan can produce.
 
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index ac5eb8d7fbdaa5538e88bc0185375fb013a90277..89c539b7209b0576ae463393cbb4b9a73ddf8e80 100644
+index af818e406fe4bcfe5498ff2f445248bb07e0fa6f..19df49d396b3ad49be25f2a58ccff4634d5120f0 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
 @@ -334,7 +334,8 @@ MessageListItem gPipboyMessageListItem;

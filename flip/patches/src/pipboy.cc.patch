@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-27
+Date: 2026-12-28
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index af16f14e0ef852845489ca46daebd1add0e5c4af..dcdd7a6474518ec6e7c37f317501049b36bcb100 100644
+index aaee72a0fe2f90fbf388a83734f2d381c08abd94..f914916b8ac482a9079ef1b59a5a33554e862263 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
 @@ -23,6 +23,8 @@

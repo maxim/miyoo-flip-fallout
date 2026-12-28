@@ -13,7 +13,7 @@ ones that fit above the footer on this page, carrying long entries
 over to the next page without changing their quest numbers.
 
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index 6c31035dc9094599ad5190328b02208d44ea86a4..cdbf9996fe764460915c7591937e6f817e34a900 100644
+index c7b8040fe3ddaa80a29ed8149e5f209085bcf6e8..fcb4a84e40ad85ffa3c3d015cd62c7d0187b6805 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
 @@ -81,7 +81,22 @@ const int PIPBOY_STATUS_QUEST_LINES = 19;

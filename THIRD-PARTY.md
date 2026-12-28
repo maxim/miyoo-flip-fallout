@@ -60,7 +60,7 @@ The first lines of the files in `launchers/` are adapted from how [PortMaster's 
 None of this is in the repo. It comes from your own files, and stays in your own copy.
 
 - Fallout and Fallout 2.
-- [Restoration Project Updated](https://github.com/BGforgeNet/Fallout2_Restoration_Project/tree/2c5aff7c413271236e030d302c44cf006637e034) 2.4.34, or [2.4.35](https://github.com/BGforgeNet/Fallout2_Restoration_Project/tree/e0f0afed931973ee2877aab0098f435a01478f9c), by killap, BGforge and [many others](https://github.com/BGforgeNet/Fallout2_Restoration_Project/blob/e0f0afed931973ee2877aab0098f435a01478f9c/docs/credits.md). It brings other mods with it, and [its own script](https://github.com/BGforgeNet/Fallout2_Restoration_Project/blob/e0f0afed931973ee2877aab0098f435a01478f9c/extra/package.sh) lists them.
+- [Restoration Project Updated](https://github.com/BGforgeNet/Fallout2_Restoration_Project/tree/e0f0afed931973ee2877aab0098f435a01478f9c) 2.4.35, or [2.4.34](https://github.com/BGforgeNet/Fallout2_Restoration_Project/tree/2c5aff7c413271236e030d302c44cf006637e034), by killap, BGforge and [many others](https://github.com/BGforgeNet/Fallout2_Restoration_Project/blob/e0f0afed931973ee2877aab0098f435a01478f9c/docs/credits.md). It brings other mods with it, and [its own script](https://github.com/BGforgeNet/Fallout2_Restoration_Project/blob/e0f0afed931973ee2877aab0098f435a01478f9c/extra/package.sh) lists them.
 - [Fallout et tu](https://github.com/rotators/Fo1in2/tree/77a8c057f53471e3c1710b968ff313a0a7c87099) 2.0.3911, by its authors.
 - With both mods: files from sfall, and from the High Resolution Patch by Matt "Mash" Wells.
 

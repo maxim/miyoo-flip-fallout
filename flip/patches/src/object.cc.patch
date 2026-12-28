@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-23
+Date: 2026-12-28
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/object.cc b/src/object.cc
-index c72dd48fcf0581935435cb4410710aa7d124fbf1..a8d5dc1f0ff8ba8b6ee6a58683c9df8bc489d21f 100644
+index 10494b933bda9ad8b15cbd3f634f893683c8b77d..22c805fe5ba20c1fea921adf8e0763d48db5be70 100644
 --- a/src/object.cc
 +++ b/src/object.cc
 @@ -17,6 +17,7 @@
@@ -14,7 +14,7 @@ index c72dd48fcf0581935435cb4410710aa7d124fbf1..a8d5dc1f0ff8ba8b6ee6a58683c9df8b
  #include "game.h"
  #include "game_mouse.h"
  #include "item.h"
-@@ -835,6 +836,79 @@ int objectSaveAll(File* stream)
+@@ -861,6 +862,79 @@ int objectSaveAll(File* stream)
      return 0;
  }
  
@@ -94,7 +94,7 @@ index c72dd48fcf0581935435cb4410710aa7d124fbf1..a8d5dc1f0ff8ba8b6ee6a58683c9df8b
  // 0x489550 obj_render_pre_roof
  void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
  {
-@@ -858,6 +932,12 @@ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
+@@ -885,6 +959,12 @@ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
      int parity = gCenterTile & 1;
  
      outlinedObjects.clear();
@@ -107,7 +107,7 @@ index c72dd48fcf0581935435cb4410710aa7d124fbf1..a8d5dc1f0ff8ba8b6ee6a58683c9df8b
  
      int renderCount = 0;
      for (int i = 0; i < gObjectsUpdateAreaHexSize; i++) {
-@@ -887,9 +967,7 @@ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
+@@ -914,9 +994,7 @@ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
                      if ((objectListNode->obj->flags & OBJECT_HIDDEN) == OBJECT_NONE) {
                          _obj_render_object(objectListNode->obj, &updatedRect, lightIntensity);
  
@@ -118,7 +118,7 @@ index c72dd48fcf0581935435cb4410710aa7d124fbf1..a8d5dc1f0ff8ba8b6ee6a58683c9df8b
                      }
                  }
  
-@@ -923,9 +1001,7 @@ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
+@@ -950,9 +1028,7 @@ void _obj_render_pre_roof(Rect* rect, MapElevation elevation)
                  if ((objectListNode->obj->flags & OBJECT_HIDDEN) == OBJECT_NONE) {
                      _obj_render_object(object, &updatedRect, lightIntensity);
  
@@ -129,7 +129,7 @@ index c72dd48fcf0581935435cb4410710aa7d124fbf1..a8d5dc1f0ff8ba8b6ee6a58683c9df8b
                  }
              }
  
-@@ -2423,7 +2499,8 @@ void objectGetRect(Object* obj, Rect* rect)
+@@ -2450,7 +2526,8 @@ void objectGetRect(Object* obj, Rect* rect)
          return;
      }
  
@@ -139,7 +139,7 @@ index c72dd48fcf0581935435cb4410710aa7d124fbf1..a8d5dc1f0ff8ba8b6ee6a58683c9df8b
  
      CacheEntry* artHandle;
      Art* art = artLock(FrmId(obj), &artHandle);
-@@ -4838,6 +4915,12 @@ static void objectDrawOutline(Object* object, Rect* rect)
+@@ -4875,6 +4952,12 @@ static void objectDrawOutline(Object* object, Rect* rect)
          visibleFrameRect.right = visibleFrameRect.left + (objectRect.right - objectRect.left);
          visibleFrameRect.bottom = visibleFrameRect.top + (objectRect.bottom - objectRect.top);
  
@@ -152,7 +152,7 @@ index c72dd48fcf0581935435cb4410710aa7d124fbf1..a8d5dc1f0ff8ba8b6ee6a58683c9df8b
          unsigned char* src = artGetFrameData(art, object->frame, object->rotation);
  
          // TODO: This base pointer is computed from unclipped object coordinates.
-@@ -4849,8 +4932,8 @@ static void objectDrawOutline(Object* object, Rect* rect)
+@@ -4886,8 +4969,8 @@ static void objectDrawOutline(Object* object, Rect* rect)
          Color color;
          Color* grayTable = nullptr;
          Color* blendTable = nullptr;

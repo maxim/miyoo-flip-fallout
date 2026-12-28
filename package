@@ -1,7 +1,7 @@
 #!/bin/bash
 # Put the built engine and your own copy of the game into card/, ready for the Flip's card.
 #   ./package fallout2     FALLOUT2                          Fallout 2 as it was sold
-#   ./package fallout2-rpu FALLOUT2 rpu_v2.4.34.zip          with the Restoration Project
+#   ./package fallout2-rpu FALLOUT2 rpu_v2.4.35.zip          with the Restoration Project
 #   ./package fallout1     FALLOUT2 Fallout1in2.zip FALLOUT1 Fallout 1, with Fallout et tu
 #
 # FALLOUT2 and FALLOUT1 are the folders where the games are installed. They're only

@@ -12,7 +12,7 @@ switch. Treat the opening logo as having no active tab so a page
 key can't act on an earlier selection.
 
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index cdbf9996fe764460915c7591937e6f817e34a900..42712cf87306605566d616f55b68d70a74559619 100644
+index fcb4a84e40ad85ffa3c3d015cd62c7d0187b6805..6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
 @@ -565,6 +565,11 @@ int pipboyOpen(PipboyOpenIntent intent)

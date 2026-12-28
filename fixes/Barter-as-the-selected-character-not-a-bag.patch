@@ -10,10 +10,10 @@ payment also used the player even when trading as a companion.
 Use the character at the root of the inventory for all three.
 
 diff --git a/src/inventory.cc b/src/inventory.cc
-index c8dc1363aae71fde1d35400cd9463abf5e3cf055..ab582baf795998be7aad4d88e0bbe0b1e4447deb 100644
+index e047fece6d0ff10724fd3d3ebd19ead02e0e6f86..4a4ba790697f2452244333a5ab6856a75f2b0079 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
-@@ -5600,7 +5600,7 @@ static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer
+@@ -5599,7 +5599,7 @@ static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer
      int suggestedValue = 1;
      if (ProtoId(item) == ItemProtoTypeId::Money && !gGameDialogSpeakerIsPartyMember) {
          // Calculate change money automatically
@@ -22,7 +22,7 @@ index c8dc1363aae71fde1d35400cd9463abf5e3cf055..ab582baf795998be7aad4d88e0bbe0b1
          // Actor's balance: negative - the actor must add money to balance the tables and vice versa
          int balance = fromPlayer ? totalCostPlayer - totalCostNpc : totalCostNpc - totalCostPlayer;
  
-@@ -5777,8 +5777,8 @@ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable,
+@@ -5776,8 +5776,8 @@ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable,
      int rectHeight = fontGetLineHeight() + INVENTORY_SLOT_HEIGHT * gInventorySlotsCount;
  
      auto [requestValue, offerValue] = gGameDialogSpeakerIsPartyMember
@@ -33,7 +33,7 @@ index c8dc1363aae71fde1d35400cd9463abf5e3cf055..ab582baf795998be7aad4d88e0bbe0b1
  
      if (leftTable != nullptr) {
          inventoryUpdateScrollButtons(playerTableScrollUpButton, playerTableScrollDownButton,
-@@ -6055,8 +6055,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
+@@ -6054,8 +6054,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
          } else if (keyCode == KEY_LOWERCASE_M) {
              // M == attempt offer
              if (playerTable->data.inventory.length != 0 || gBartererTableObj->data.inventory.length != 0) {

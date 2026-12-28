@@ -13,7 +13,7 @@ ENGINE = REPO / 'out'
 PORTS = Path('/ports')
 
 # The releases this was tried with. Others may work too.
-TRIED_RPU = 'rpu_v2.4.34.zip'
+TRIED_RPU = 'rpu_v2.4.35.zip'
 TRIED_ETTU = 'v2.0.3911'
 
 

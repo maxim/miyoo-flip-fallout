@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-23
+Date: 2026-12-28
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/game_mouse.cc b/src/game_mouse.cc
-index 44f41a231591fb47ae58e07685a17d7cf6ea53fc..7a38691956c4d5477bc649ecb942a4b0e902870b 100644
+index 15b55cf8e8f570775f8a262e76bf0c68f4f866bc..044facaf68c118575f69f4b8a74c53daf12a3e45 100644
 --- a/src/game_mouse.cc
 +++ b/src/game_mouse.cc
 @@ -1,4 +1,5 @@

@@ -58,7 +58,7 @@ The art and text in these pictures belong to their respective owners. My license
 | To play | You need | Mod |
 |---|---|---|
 | Fallout 2 | [Fallout 2](https://www.gog.com/game/fallout_2) | None |
-| Fallout 2 with more places, quests and fixes | Fallout 2 | [Restoration Project Updated](https://github.com/BGforgeNet/Fallout2_Restoration_Project/releases/tag/v2.4.34), `rpu_v2.4.34.zip`. [2.4.35](https://github.com/BGforgeNet/Fallout2_Restoration_Project/releases/tag/v2.4.35) works too |
+| Fallout 2 with more places, quests and fixes | Fallout 2 | [Restoration Project Updated](https://github.com/BGforgeNet/Fallout2_Restoration_Project/releases/tag/v2.4.35) 2.4.35, `rpu_v2.4.35.zip`. [2.4.34](https://github.com/BGforgeNet/Fallout2_Restoration_Project/releases/tag/v2.4.34) works too |
 | Fallout 1 | [Fallout 1](https://www.gog.com/game/fallout) and Fallout 2 | [Fallout et tu](https://github.com/rotators/Fo1in2/releases/tag/v2.0.3911) 2.0.3911, `Fallout1in2.zip` |
 
 Take the zip files, not the installers, and leave them zipped. The engine changes don't need the Restoration Project. Fallout 1 does need Fallout et tu.
@@ -79,7 +79,7 @@ If you use an AI agent, point it at this repo and tell it where your games are. 
 
 ```sh
 ./package fallout2     "path/to/Fallout 2"
-./package fallout2-rpu "path/to/Fallout 2" path/to/rpu_v2.4.34.zip
+./package fallout2-rpu "path/to/Fallout 2" path/to/rpu_v2.4.35.zip
 ./package fallout1     "path/to/Fallout 2" path/to/Fallout1in2.zip "path/to/Fallout 1"
 ```
 
@@ -173,6 +173,8 @@ Each game here has its own saves. Those from Windows, or from Fallout 1 itself, 
 ## Updating
 
 Get the changes and run `./build` again. Then copy these from `out` over the ones on the card: `fallout2-ce`, `ce.dat`, `MODIFIED.txt`, `THIRD-PARTY.md` and the `licenses` folder. They go into the game's folder, `fo2` or `fo2rpu`. For Fallout 1, that's `fo1ettu/Fallout1in2`, one folder deeper. Saves and settings stay.
+
+To go from Restoration Project 2.4.34 to 2.4.35 as well, move the old `card` folder away and run `./package` again. Then replace two things in `fo2rpu` on the card with the new ones: the `mods` folder and `ddraw.ini`. The game uses nothing else that changed. Leave the `data` folder alone, because your saves are in it. They work with both versions.
 
 ## Removing it
 

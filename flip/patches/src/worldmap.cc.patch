@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-27
+Date: 2026-12-28
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/worldmap.cc b/src/worldmap.cc
-index f64911aee49b846df3861b550d232c9abd200702..26f4c682a97c9cbe09ceb6fd9abd975a399a6d80 100644
+index 3fb7cd7e93873524a23483f8d2dc8a3ddf163f4f..0767204746363011f80dce6a711d7eefde2ec814 100644
 --- a/src/worldmap.cc
 +++ b/src/worldmap.cc
 @@ -11,6 +11,7 @@
@@ -433,7 +433,7 @@ index f64911aee49b846df3861b550d232c9abd200702..26f4c682a97c9cbe09ceb6fd9abd975a
          renderFpsCounter();
          scheduler.finishUpdate();
      }
-@@ -5677,6 +6023,12 @@ static void wmMouseBkProc()
+@@ -5683,6 +6029,12 @@ static void wmMouseBkProc()
      int y;
      mouseGetPosition(&x, &y);
  
@@ -446,7 +446,7 @@ index f64911aee49b846df3861b550d232c9abd200702..26f4c682a97c9cbe09ceb6fd9abd975a
      int dx = 0;
      if (x == screenGetWidth() - 1) {
          dx = 1;
-@@ -6853,9 +7205,14 @@ static int wmTownMapFunc(Map* mapIdxPtr)
+@@ -6859,9 +7211,14 @@ static int wmTownMapFunc(Map* mapIdxPtr)
      }
  
      CityInfo* city = &(wmAreaInfoList[wmGenData.currentAreaId]);
@@ -462,7 +462,7 @@ index f64911aee49b846df3861b550d232c9abd200702..26f4c682a97c9cbe09ceb6fd9abd975a
          if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
              showQuitConfirmationDialog();
          }
-@@ -7551,6 +7908,13 @@ static void wmRunLocalMapEnterHook(Map* mapIdxPtr)
+@@ -7557,6 +7914,13 @@ static void wmRunLocalMapEnterHook(Map* mapIdxPtr)
      }
  }
  
@@ -476,7 +476,7 @@ index f64911aee49b846df3861b550d232c9abd200702..26f4c682a97c9cbe09ceb6fd9abd975a
  // 0x4C5804 wmAreaFindFirstValidMap
  static int wmAreaFindFirstValidMap(Map* mapIdxPtr, MapElevation* elevationPtr, int* tilePtr, Rotation* rotationPtr)
  {
-@@ -7756,4 +8120,16 @@ void wmForceEncounter(Map map, EncounterFlag flags)
+@@ -7762,4 +8126,16 @@ void wmForceEncounter(Map map, EncounterFlag flags)
      }
  }
  
