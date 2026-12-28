@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Mon, 28 Dec 2026 13:43:21 -0500
+Subject: [PATCH] Run due script timers on the world map
+
+Time stands still there until the party moves, so a global script's
+timer that was due already had to wait for the next trip.
+
+diff --git a/src/sfall_global_scripts.cc b/src/sfall_global_scripts.cc
+index 78c5f2a949784b0522d8c81d2ee0fdbe713bd386..f8ae385c431df974ae177529b999e8d39f8ab814 100644
+--- a/src/sfall_global_scripts.cc
++++ b/src/sfall_global_scripts.cc
+@@ -269,6 +269,9 @@ void sfall_gl_scr_process_input()
+ void sfall_gl_scr_process_worldmap()
+ {
+     sfall_gl_scr_process_simple(2, 3);
++
++    // Time stands still while the party does, but a timer can be due already.
++    sfall_gl_scr_execute_due_timers(gameTimeGetTime());
+ }
+ 
+ static GlobalScript* sfall_gl_scr_map_program_to_scr(Program* program)
+diff --git a/tests/worldmap_timers_test.cc b/tests/worldmap_timers_test.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..170f943b2e4e20408b1424429b93d32ba6e6a17c
+--- /dev/null
++++ b/tests/worldmap_timers_test.cc
+@@ -0,0 +1,37 @@
++// A global script's timer that's already due runs on the world map while the
++// party stands still, and one that isn't due waits.
++//
++// clang++ -std=c++17 -Isrc -I/opt/homebrew/include/SDL2 \
++//   -ffunction-sections -fdata-sections tests/worldmap_timers_test.cc \
++//   -Wl,-dead_strip -o /tmp/worldmap_timers_test && /tmp/worldmap_timers_test
++#include "../src/sfall_global_scripts.cc"
++
++#include <cassert>
++#include <cstdio>
++
++namespace fallout {
++static unsigned int now = 1000;
++static std::vector<int> ran;
++unsigned int gameTimeGetTime() { return now; }
++void animationResetCombatCheck() { }
++bool scriptContextResolve(Program*, ScriptContextRef*) { return false; }
++bool scriptDetachedContextSetFixedParam(Program*, int) { return false; }
++void programExecuteProcedure(Program*, int proc) { ran.push_back(proc); }
++} // namespace fallout
++
++int main()
++{
++    using namespace fallout;
++    state = new GlobalScriptsState();
++    Program program {};
++    state->timers.emplace(std::make_pair(1000u, 0u), GlobalScriptTimer { &program, 7, 0 });
++    state->timers.emplace(std::make_pair(1001u, 1u), GlobalScriptTimer { &program, 8, 0 });
++    sfall_gl_scr_process_worldmap();
++    assert(ran == std::vector<int> { 7 });
++    now = 1001;
++    sfall_gl_scr_process_worldmap();
++    assert((ran == std::vector<int> { 7, 8 }));
++    assert(state->timers.empty());
++    delete state;
++    puts("worldmap_timers_test: passed");
++}

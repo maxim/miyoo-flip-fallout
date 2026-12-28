@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-23
+Date: 2026-12-28
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/map.cc b/src/map.cc
-index 0ecdcaccfd779be50398422368d1ff4ee4095a74..e7d54b5acdae5edbb9624019a3722a9dc98b149b 100644
+index abe98775433917b34f159888ed8fe77c718d3ff9..6c77a7fd37eb5312a5e7e2824a7672a2540b5e94 100644
 --- a/src/map.cc
 +++ b/src/map.cc
 @@ -1,4 +1,5 @@
@@ -12,7 +12,7 @@ index 0ecdcaccfd779be50398422368d1ff4ee4095a74..e7d54b5acdae5edbb9624019a3722a9d
  
  #include <assert.h>
  #include <stdio.h>
-@@ -913,6 +914,8 @@ int mapLoadById(Map map)
+@@ -924,6 +925,8 @@ int mapLoadById(Map map)
  // 0x482B74 map_load_file
  static int mapLoad(File* stream)
  {
@@ -21,7 +21,7 @@ index 0ecdcaccfd779be50398422368d1ff4ee4095a74..e7d54b5acdae5edbb9624019a3722a9d
      int mapLoadSoundId = 0;
      if (!settings.system.executableIsMapper()) {
          _map_save_in_game(true);
-@@ -1395,6 +1398,11 @@ int mapSetTransition(MapTransition* transition)
+@@ -1406,6 +1409,11 @@ int mapSetTransition(MapTransition* transition)
      return 0;
  }
  
@@ -33,7 +33,7 @@ index 0ecdcaccfd779be50398422368d1ff4ee4095a74..e7d54b5acdae5edbb9624019a3722a9d
  // 0x4835F8
  int mapHandleTransition()
  {
-@@ -1402,6 +1410,9 @@ int mapHandleTransition()
+@@ -1413,6 +1421,9 @@ int mapHandleTransition()
          return 0;
      }
  

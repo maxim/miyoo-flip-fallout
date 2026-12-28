@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Mon, 28 Dec 2026 13:43:21 -0500
+Subject: [PATCH] Say when a saved map couldn't be read
+
+If the file of a place that the player has visited is damaged, the
+original map silently takes its place, and the next save makes that
+final. Tell the player, while an earlier save can still help.
+
+diff --git a/src/map.cc b/src/map.cc
+index 0ecdcaccfd779be50398422368d1ff4ee4095a74..abe98775433917b34f159888ed8fe77c718d3ff9 100644
+--- a/src/map.cc
++++ b/src/map.cc
+@@ -16,6 +16,7 @@
+ #include "critter.h"
+ #include "cycle.h"
+ #include "debug.h"
++#include "display_monitor.h"
+ #include "draw.h"
+ #include "elevator.h"
+ #include "game.h"
+@@ -827,6 +828,7 @@ int mapLoadByName(char* fileName)
+     compat_strupr(fileName);
+ 
+     rc = -1;
++    bool startsOver = false;
+ 
+     if (!settings.system.executableIsMapper()) {
+         char* extension = strstr(fileName, ".MAP");
+@@ -842,6 +844,7 @@ int mapLoadByName(char* fileName)
+             if (stream != nullptr) {
+                 fileClose(stream);
+                 rc = mapLoadSaved(fileName);
++                startsOver = rc == -1;
+                 wmMapMusicStart();
+             }
+         }
+@@ -858,6 +861,14 @@ int mapLoadByName(char* fileName)
+         if (rc == 0) {
+             strcpy(gMapHeader.name, fileName);
+             gDude->data.critter.combat.whoHitMe = nullptr;
++
++            // CE: The original starts the map over without a word. Tell the
++            // player before the next save makes it final.
++            if (startsOver) {
++                char message[] = "This place couldn't be read and starts over. To keep it, load an earlier save.";
++                debugPrint("\nError: couldn't read the saved %s, so it starts over.", fileName);
++                displayMonitorAddMessage(message);
++            }
+         }
+     }
+ 

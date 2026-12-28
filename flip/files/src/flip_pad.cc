@@ -44,7 +44,8 @@ Controls controls;
 assist::SystemChords systemChords;
 Motion motion;
 bool playing = false;
-bool playPoll = false;
+bool playPoll = false; // the next poll is the world's own
+bool inPlay = false; // the last one was
 bool previousWorld = false;
 bool centerSticks = false;
 // Pointer facts for the zoomed camera: moving it now (stick or D-pad
@@ -672,7 +673,7 @@ void pickerInput(const Input& now, Screen screen)
 {
     if (!picker.open) return;
     if (panelsOpen()) {
-        panelsInput(now, playPoll && (screen == Screen::World || screen == Screen::Turn)
+        panelsInput(now, inPlay && (screen == Screen::World || screen == Screen::Turn)
                 && interfaceBarEnabled() && !gameUiIsDisabled());
         return;
     }
@@ -1218,7 +1219,10 @@ void flipInWorld(bool inGame)
 void flipPoll()
 {
     if (!pad) return;
-    flipPlaceWatch(playPoll && !gameMovieIsPlaying());
+    // Scripts run between two polls of the world, and may open a box that polls
+    // too. That one's a menu.
+    inPlay = std::exchange(playPoll, false);
+    flipPlaceWatch(inPlay && !gameMovieIsPlaying());
     SDL_PumpEvents();
     if (!gProgramIsActive || !SDL_JoystickGetAttached(pad)) {
         flipResetInput();
@@ -1256,7 +1260,7 @@ void flipPoll()
     }
     const bool direct = flipWalkContext();
     controls.routeHat(now, before, direct);
-    if (!playPoll && direct) flipBlockWalk();
+    if (!inPlay && direct) flipBlockWalk();
     if (controls.zoomed) zoomBadge.show(now.time);
     if (controls.recenter && map) flipViewRecenter();
     const bool steer = map && !(now.keys & Select) && (!now.centered() || (controls.dpadEnabled && (now.keys & directions)));
@@ -1279,7 +1283,7 @@ void flipPoll()
     // A or L1 taken by smart interact keep it going; other clicks don't.
     if (panning || pointerActive) smart.walkActive = false;
     traceKeys(now, before, screen);
-    if (playPoll && interfaceBarEnabled() && !gameUiIsDisabled()) pending = action;
+    if (inPlay && interfaceBarEnabled() && !gameUiIsDisabled()) pending = action;
     sendHeld(previousClicks, oldHighlight);
 }
 
@@ -1318,7 +1322,9 @@ int flipPlayInput(bool playerTurn)
         panelKey = healing.chosen = -1;
         playPoll = true;
         key = inputGetInput();
-        playPoll = false;
+        // A box that a script had open closes for a shutdown. The Escape that
+        // did it isn't for the world.
+        if (flipPlaceEscape()) key = -1;
         useChosenHealing();
         // The inventory lets you go on healing after it took your last action
         // points. The turn only ends once the list is closed.

@@ -1,0 +1,93 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Mon, 28 Dec 2026 13:43:21 -0500
+Subject: [PATCH] Rest only for wounds that can heal
+
+Radiation can bring the healing rate down to 0. "Rest until healed"
+then divided by it, and could sleep on for years without healing
+anybody. Count only the wounds of those who heal, the hero's and the
+party's.
+
+diff --git a/src/party_member.cc b/src/party_member.cc
+index 948fa1d42dda468c6b850ba7652e231c900fa1fb..336dc0d0eed75ae828467a5d3219305f1ed7f698 100644
+--- a/src/party_member.cc
++++ b/src/party_member.cc
+@@ -1715,6 +1715,7 @@ bool partyIsAnyoneCanBeHealedByRest()
+         if (critterIsDead(object)) continue;
+         if ((object->flags & OBJECT_HIDDEN) != OBJECT_NONE) continue;
+         if (critterGetKillType(object) == KILL_TYPE_ROBOT) continue;
++        if (critterGetStat(object, STAT_HEALING_RATE) <= 0) continue;
+ 
+         int currentHp = critterGetHitPoints(object);
+         int maximumHp = critterGetStat(object, STAT_MAXIMUM_HIT_POINTS);
+@@ -1742,6 +1743,7 @@ int partyGetMaxWoundToHealByRest()
+         if (critterIsDead(object)) continue;
+         if ((object->flags & OBJECT_HIDDEN) != OBJECT_NONE) continue;
+         if (critterGetKillType(object) == KILL_TYPE_ROBOT) continue;
++        if (critterGetStat(object, STAT_HEALING_RATE) <= 0) continue;
+ 
+         int currentHp = critterGetHitPoints(object);
+         int maximumHp = critterGetStat(object, STAT_MAXIMUM_HIT_POINTS);
+diff --git a/src/pipboy.cc b/src/pipboy.cc
+index 997af3e5216e29c1d217d4124e6012c23a50b71a..741c1a76f51e8eac77f70d9ce18c5af5ab57b270 100644
+--- a/src/pipboy.cc
++++ b/src/pipboy.cc
+@@ -2377,7 +2377,9 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+             // First pass - healing dude is the top priority.
+             int hpToHeal = maxHp - currentHp;
+             int healingRate = critterGetStat(gDude, STAT_HEALING_RATE);
+-            int hoursToHeal = (int)((double)hpToHeal / (double)healingRate * 3.0);
++            // CE: Radiation can take the healing rate down to 0. Then no amount of
++            // rest heals the dude, and there's nothing to divide by.
++            int hoursToHeal = healingRate > 0 ? (int)((double)hpToHeal / (double)healingRate * 3.0) : 0;
+             while (!rc && hoursToHeal != 0) {
+                 if (hoursToHeal <= 24) {
+                     rc = pipboyRest(hoursToHeal, 0);
+@@ -2393,7 +2395,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+             // performed in 3 hour increments.
+             currentHp = critterGetHitPoints(gDude);
+             maxHp = critterGetStat(gDude, STAT_MAXIMUM_HIT_POINTS);
+-            hpToHeal = maxHp - currentHp;
++            healingRate = critterGetStat(gDude, STAT_HEALING_RATE);
++            hpToHeal = healingRate > 0 ? maxHp - currentHp : 0;
+ 
+             if (duration == PIPBOY_REST_DURATION_UNTIL_PARTY_HEALED) {
+                 int partyHpToHeal = partyGetMaxWoundToHealByRest();
+@@ -2405,7 +2408,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+             while (!rc && hpToHeal != 0) {
+                 currentHp = critterGetHitPoints(gDude);
+                 maxHp = critterGetStat(gDude, STAT_MAXIMUM_HIT_POINTS);
+-                hpToHeal = maxHp - currentHp;
++                healingRate = critterGetStat(gDude, STAT_HEALING_RATE);
++                hpToHeal = healingRate > 0 ? maxHp - currentHp : 0;
+ 
+                 if (duration == PIPBOY_REST_DURATION_UNTIL_PARTY_HEALED) {
+                     int partyHpToHeal = partyGetMaxWoundToHealByRest();
+diff --git a/tests/pipboy_rest_test.cc b/tests/pipboy_rest_test.cc
+index a2c0581c9e811ae2d2f603cdb93489164a699913..7055ba9d893a4de1a9b33cefe8f79a18bc315b51 100644
+--- a/tests/pipboy_rest_test.cc
++++ b/tests/pipboy_rest_test.cc
+@@ -1,5 +1,6 @@
+ // Resting runs each event at its own time, never takes time back, stops at
+-// what interrupts it, and stays quick among many scripts.
++// what interrupts it, stays quick among many scripts, and doesn't wait for
++// wounds that can't heal.
+ //
+ // clang++ -std=c++17 -Isrc -I/opt/homebrew/include/SDL2 \
+ //   -ffunction-sections -fdata-sections tests/pipboy_rest_test.cc \
+@@ -142,5 +143,15 @@ int main()
+     assert(pipboyRest(1, 0, PIPBOY_REST_DURATION_DEFAULT));
+     assert(!after && events.size() == 1 && now == start + hour - 1);
+ 
++    // No rest heals the hero at a rate of 0.
++    reset();
++    healingRate = 0;
++    pipboyRest(0, 0, PIPBOY_REST_DURATION_UNTIL_HEALED);
++    assert(now == start && hitPoints == 10);
++
++    reset();
++    pipboyRest(0, 0, PIPBOY_REST_DURATION_UNTIL_HEALED);
++    assert(hitPoints == 30);
++
+     puts("pipboy_rest_test: passed");
+ }

@@ -1,0 +1,22 @@
+From: Max Chernyak <hello@max.engineer>
+Date: 2026-12-28
+Subject: Changes for the Miyoo Flip
+
+diff --git a/tests/pipboy_rest_test.cc b/tests/pipboy_rest_test.cc
+index 7055ba9d893a4de1a9b33cefe8f79a18bc315b51..3180f750070e550f7d645eec120adf686f2eb2d1 100644
+--- a/tests/pipboy_rest_test.cc
++++ b/tests/pipboy_rest_test.cc
+@@ -80,6 +80,13 @@ bool scriptHooks_RestTimer(unsigned int, RestEventType, int, int)
+ }
+ void windowRefresh(int) { }
+ bool wmRestModeNoHealing() { return false; }
++#if __has_include("../src/flip_pad.h")
++FlipNavPollGuard::FlipNavPollGuard(bool) { }
++FlipNavPollGuard::~FlipNavPollGuard() { }
++FlipKeyScope::FlipKeyScope(FlipKeyKind) { }
++FlipKeyScope::~FlipKeyScope() { }
++int FlipKeyScope::poll() { return -1; }
++#endif
+ } // namespace fallout
+ 
+ void delay_ms(int) { }

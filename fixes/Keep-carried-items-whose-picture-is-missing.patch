@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Mon, 28 Dec 2026 13:43:21 -0500
+Subject: [PATCH] Keep carried items whose picture is missing
+
+One item without art in somebody's inventory made the whole map or
+save fail to load, for example after removing a mod. On the ground,
+such an item already stays. Keep a carried one too, and log it.
+
+diff --git a/src/object.cc b/src/object.cc
+index 10494b933bda9ad8b15cbd3f634f893683c8b77d..03c333c17b0e3c55dd4a5a2632dac17cc4b96d37 100644
+--- a/src/object.cc
++++ b/src/object.cc
+@@ -661,9 +661,7 @@ static int objectLoadAllInternal(File* stream)
+                             return -1;
+                         }
+                     } else {
+-                        // _obj_load_obj returns -2 (not -1) for an invalid art fid
+-                        // and leaves inventoryItem->item unset, so treat any
+-                        // non-zero result as failure.
++                        // Any failure leaves inventoryItem->item unset.
+                         if (_obj_load_obj(stream, &(inventoryItem->item), elevation, objectListNode->obj) != 0) {
+                             inventory->length = inventoryItemIndex;
+                             return -1;
+@@ -3718,7 +3716,11 @@ static int _obj_load_obj(File* stream, Object** objectPtr, MapElevation elevatio
+ 
+     _obj_fix_violence_settings(&(obj->fid));
+ 
+-    if (!FrmId(obj).exist()) {
++    // CE: An item that somebody carries stays, as it would on the ground.
++    // Failing here would lose everything on the map because of one picture.
++    if (!FrmId(obj).exist() && owner != nullptr) {
++        debugPrint("\nError: missing art of a carried object, fid: %u\n", obj->fid);
++    } else if (!FrmId(obj).exist()) {
+         debugPrint("\nError: invalid object art fid: %u\n", obj->fid);
+         // NOTE: Uninline.
+         objectDeallocate(&obj);

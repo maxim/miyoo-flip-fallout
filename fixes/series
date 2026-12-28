@@ -17,3 +17,8 @@ Keep-the-Pip-Boy-page-when-rest-is-refused.patch
 Honor-the-Pip-Boy-page-keys-on-Status-and-Automaps.patch
 Skip-text-outside-the-Pip-Boy-display.patch
 Adjust-quantities-and-timers-with-the-arrow-keys.patch
+Run-events-on-time-during-a-Pip-Boy-rest.patch
+Rest-only-for-wounds-that-can-heal.patch after=Run-events-on-time-during-a-Pip-Boy-rest.patch
+Keep-carried-items-whose-picture-is-missing.patch
+Say-when-a-saved-map-couldn-t-be-read.patch
+Run-due-script-timers-on-the-world-map.patch

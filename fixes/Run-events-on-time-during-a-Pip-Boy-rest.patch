@@ -1,0 +1,354 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Mon, 28 Dec 2026 13:43:20 -0500
+Subject: [PATCH] Run events on time during a Pip-Boy rest
+
+A rest ran at most one round of due events for each frame of its
+animation, and set the clock to the last of them. The final jump ran
+none until the rest was over. So poison, drugs and radiation did less
+in three hours of rest than in three hours awake.
+
+Give each event its own time. Leave out scripts, map updates, ambient
+sounds and rolls for sneaking: a town has thousands of them in a day,
+and they still run once per frame. Don't take back time that a script
+passes meanwhile, and don't go on with other events once something
+has stopped the rest.
+
+diff --git a/src/pipboy.cc b/src/pipboy.cc
+index aaee72a0fe2f90fbf388a83734f2d381c08abd94..997af3e5216e29c1d217d4124e6012c23a50b71a 100644
+--- a/src/pipboy.cc
++++ b/src/pipboy.cc
+@@ -2192,10 +2192,13 @@ static void pipboyWindowDestroyButtons()
+ 
+ static bool pipboyRestSetGameTime(unsigned int newGameTime, RestEventType eventType, int hours, int minutes, int healingMinutes, unsigned int& lastRestTimerGameTime)
+ {
++    // CE: A script that ran on the way may have moved the clock further. The
++    // hook can too. Never take that time back.
++    newGameTime = std::max(newGameTime, gameTimeGetTime());
+     lastRestTimerGameTime = newGameTime;
+     bool rc = scriptHooks_RestTimer(newGameTime, eventType, hours, minutes);
+ 
+-    gameTimeSetTime(newGameTime);
++    gameTimeSetTime(std::max(newGameTime, gameTimeGetTime()));
+ 
+     if (!wmRestModeNoHealing() && healingMinutes > 0 && _Check4Health(healingMinutes)) {
+         _AddHealth();
+@@ -2204,6 +2207,32 @@ static bool pipboyRestSetGameTime(unsigned int newGameTime, RestEventType eventT
+     return rc;
+ }
+ 
++// CE: Lets game time pass until `time`. Poison, drugs and the like take effect
++// at their own times, maybe several times on the way. Scripts run once, as in
++// the original, because in a town they'd take a minute on a slow device.
++// Returns `true` if it's time to stop resting.
++static bool pipboyRestProcessEvents(unsigned int time)
++{
++    bool done = false;
++    while (!done) {
++        const unsigned int nextEventTime = queueGetNextEventTime(true);
++        done = nextEventTime == 0 || nextEventTime > time;
++        gameTimeSetTime(std::max(gameTimeGetTime(), done ? time : nextEventTime));
++
++        if (queueProcessEvents()) {
++            debugPrint("PIPBOY: Returning from Queue trigger...\n");
++            _proc_bail_flag = 1;
++            return true;
++        }
++
++        if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
++            return true;
++        }
++    }
++
++    return false;
++}
++
+ // 0x499A24
+ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+ {
+@@ -2237,19 +2266,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+                 unsigned int start = getTicks();
+ 
+                 unsigned int projectedGameTime = (unsigned int)((double)iteration / minuteRestIterations * ((double)minutes * 600.0) + (double)gameTime);
+-                unsigned int nextEventTime = queueGetNextEventTime();
+-                if (projectedGameTime >= nextEventTime) {
+-                    gameTimeSetTime(nextEventTime + 1);
+-                    if (queueProcessEvents()) {
+-                        rc = true;
+-                        debugPrint("PIPBOY: Returning from Queue trigger...\n");
+-                        _proc_bail_flag = 1;
+-                        break;
+-                    }
+-
+-                    if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+-                        rc = true;
+-                    }
++                if (!rc) {
++                    rc = pipboyRestProcessEvents(projectedGameTime);
+                 }
+ 
+                 if (!rc) {
+@@ -2276,6 +2294,10 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+                 scheduler.finishUpdate();
+             }
+ 
++            if (!rc) {
++                rc = pipboyRestProcessEvents(gameTime + 600 * minutes);
++            }
++
+             if (!rc) {
+                 RestEventType eventType = hours == 0 ? REST_EVENT_TYPE_COMPLETE : REST_EVENT_TYPE_PROGRESS;
+                 rc = pipboyRestSetGameTime(gameTime + 600 * minutes, eventType, hours, minutes, minutes, lastRestTimerGameTime);
+@@ -2308,19 +2330,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+                     }
+                 }
+ 
+-                unsigned int nextEventTime = queueGetNextEventTime();
+-                if (!rc && projectedGameTime >= nextEventTime) {
+-                    gameTimeSetTime(nextEventTime + 1);
+-                    if (queueProcessEvents()) {
+-                        rc = true;
+-                        debugPrint("PIPBOY: Returning from Queue trigger...\n");
+-                        _proc_bail_flag = 1;
+-                        break;
+-                    }
+-
+-                    if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
+-                        rc = true;
+-                    }
++                if (!rc) {
++                    rc = pipboyRestProcessEvents(projectedGameTime);
+                 }
+ 
+                 if (!rc) {
+@@ -2340,6 +2351,10 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+                 scheduler.finishUpdate();
+             }
+ 
++            if (!rc) {
++                rc = pipboyRestProcessEvents(gameTime + GAME_TIME_TICKS_PER_HOUR * hours);
++            }
++
+             if (!rc) {
+                 rc = pipboyRestSetGameTime(gameTime + GAME_TIME_TICKS_PER_HOUR * hours, REST_EVENT_TYPE_COMPLETE, hours, minutes, 0, lastRestTimerGameTime);
+             }
+@@ -2408,8 +2423,9 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+         }
+     }
+ 
++    // CE: Whatever stopped the rest, such as dying, comes before other events.
+     const unsigned int nextEventTime = queueGetNextEventTime();
+-    if (nextEventTime != 0 && gameTimeGetTime() >= nextEventTime) {
++    if (!rc && nextEventTime != 0 && gameTimeGetTime() >= nextEventTime) {
+         if (queueProcessEvents()) {
+             debugPrint("PIPBOY: Returning from Queue trigger...\n");
+             _proc_bail_flag = 1;
+diff --git a/src/queue.cc b/src/queue.cc
+index ecb2e18540c2ecd88080e02678b02ddd47f09890..de4d20847e9ec8ec6e589f288d18551c111d7eca 100644
+--- a/src/queue.cc
++++ b/src/queue.cc
+@@ -454,19 +454,34 @@ void queueClearByEventType(EventType eventType, QueueEventHandler* fn)
+     }
+ }
+ 
+-// 0x4A2808 queue_next_time
+-unsigned int queueGetNextEventTime()
++// Scripts, map updates, ambient sounds and rolls for sneaking. In a town, dozens
++// of them come back every few seconds of game time.
++static bool queueIsRoutine(EventType type)
+ {
++    return type == EVENT_TYPE_SCRIPT || type == EVENT_TYPE_SNEAK
++        || type == EVENT_TYPE_MAP_UPDATE_EVENT || type == EVENT_TYPE_GSOUND_SFX_EVENT;
++}
++
++// CE: `skipRoutine` leaves out what comes back all the time.
++//
++// 0x4A2808 queue_next_time
++unsigned int queueGetNextEventTime(bool skipRoutine)
++{
++    const QueueListNode* next = gQueueListHead;
++    while (skipRoutine && next != nullptr && queueIsRoutine(next->type)) {
++        next = next->next;
++    }
++
+     const auto scriptTimerTime = sfall_gl_scr_next_timer_time();
+-    if (scriptTimerTime && (gQueueListHead == nullptr || *scriptTimerTime < gQueueListHead->time)) {
++    if (!skipRoutine && scriptTimerTime && (next == nullptr || *scriptTimerTime < next->time)) {
+         return *scriptTimerTime;
+     }
+ 
+-    if (gQueueListHead == nullptr) {
++    if (next == nullptr) {
+         return 0;
+     }
+ 
+-    return gQueueListHead->time;
++    return next->time;
+ }
+ 
+ // 0x4A281C queue_destroy
+diff --git a/src/queue.h b/src/queue.h
+index 405465a22aca6fe220cccd072961bafa4d393a91..2c64a3da2c946d1cd358bba7a8d6e097ec42ea3d 100644
+--- a/src/queue.h
++++ b/src/queue.h
+@@ -77,7 +77,7 @@ bool queueHasEvent(Object* owner, EventType eventType);
+ int queueProcessEvents(EventType* interruption = nullptr);
+ void queueClear();
+ void queueClearByEventType(EventType eventType, QueueEventHandler* fn);
+-unsigned int queueGetNextEventTime();
++unsigned int queueGetNextEventTime(bool skipRoutine = false);
+ void queueClearMapExitExplosions();
+ void _queue_leaving_map();
+ bool queueIsEmpty();
+diff --git a/tests/pipboy_rest_test.cc b/tests/pipboy_rest_test.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..a2c0581c9e811ae2d2f603cdb93489164a699913
+--- /dev/null
++++ b/tests/pipboy_rest_test.cc
+@@ -0,0 +1,146 @@
++// Resting runs each event at its own time, never takes time back, stops at
++// what interrupts it, and stays quick among many scripts.
++//
++// clang++ -std=c++17 -Isrc -I/opt/homebrew/include/SDL2 \
++//   -ffunction-sections -fdata-sections tests/pipboy_rest_test.cc \
++//   -Wl,-dead_strip -o /tmp/pipboy_rest_test && /tmp/pipboy_rest_test
++#include "../src/pipboy.cc"
++
++#include <cassert>
++#include <cstdio>
++#include <functional>
++#include <map>
++#include <vector>
++
++namespace fallout {
++static unsigned int now;
++static int hitPoints;
++static int healingRate;
++static int passes;
++static std::function<void()> hook;
++
++struct Event {
++    std::function<int()> run;
++    bool routine = false;
++};
++static std::multimap<unsigned int, Event> events;
++
++unsigned int gameTimeGetTime() { return now; }
++void gameTimeSetTime(unsigned int time) { now = time; }
++unsigned int queueGetNextEventTime(bool skipRoutine)
++{
++    for (const auto& [time, event] : events) {
++        if (!skipRoutine || !event.routine) return time;
++    }
++    return 0;
++}
++int queueProcessEvents(EventType*)
++{
++    passes++;
++    const unsigned int time = now;
++    int stop = 0;
++    while (stop == 0 && !events.empty() && events.begin()->first <= time) {
++        auto event = events.extract(events.begin());
++        stop = event.mapped().run();
++    }
++    return stop;
++}
++int critterGetHitPoints(Object*) { return hitPoints; }
++int critterGetStat(Object*, Stat stat) { return stat == STAT_HEALING_RATE ? healingRate : 30; }
++int _partyMemberRestingHeal(int)
++{
++    hitPoints = std::min(hitPoints + healingRate, 30);
++    return 1;
++}
++
++GameQuitRequest _game_user_wants_to_quit;
++Object* gDude;
++Settings settings;
++Scheduler scheduler;
++Color _colorTable[COLOR_PALETTE_SIZE_15BIT];
++FontManagerDrawTextProc* fontDrawTextPtr = [](auto...) { };
++FontManagerGetStringWidthProc* fontGetStringWidth = [](auto...) { return 0; };
++FrmImage::FrmImage() = default;
++FrmImage::~FrmImage() = default;
++void Scheduler::finishUpdate(const std::function<void()>&) { }
++void blitBufferToBuffer(const unsigned char*, int, int, int, unsigned char*, int) { }
++int debugPrint(const char*, ...) { return 0; }
++int gameMouseSetCursor(MouseCursorType) { return 0; }
++void gameTimeGetDate(int* month, int* day, int* year) { *month = *day = *year = 1; }
++int gameTimeGetHour() { return 0; }
++char* getmsg(MessageList*, MessageListItem*, int) { static char text[] = ""; return text; }
++unsigned int getTicks() { return 0; }
++int partyGetMaxWoundToHealByRest() { return 0; }
++bool partyIsAnyoneCanBeHealedByRest() { return false; }
++bool scriptHooks_RestTimer(unsigned int, RestEventType, int, int)
++{
++    if (hook) hook();
++    return false;
++}
++void windowRefresh(int) { }
++bool wmRestModeNoHealing() { return false; }
++} // namespace fallout
++
++void delay_ms(int) { }
++
++int main()
++{
++    using namespace fallout;
++    constexpr unsigned int start = 302400, minute = 600, hour = 60 * minute;
++    settings.ui.anim_speed = 1.0;
++
++    auto reset = [&]() {
++        now = start;
++        hitPoints = 10;
++        healingRate = 1;
++        events.clear();
++        passes = 0;
++    };
++
++    // Something that repeats, like poison.
++    reset();
++    std::vector<unsigned int> doses;
++    std::function<int()> dose = [&]() {
++        doses.push_back(now);
++        events.emplace(now + 7 * minute, Event { dose });
++        return 0;
++    };
++    events.emplace(start + 7 * minute, Event { dose });
++    assert(!pipboyRest(3, 0, PIPBOY_REST_DURATION_DEFAULT));
++    assert(now == start + 3 * hour && doses.size() == 25);
++    for (size_t i = 0; i < doses.size(); i++) assert(doses[i] == start + (i + 1) * 7 * minute);
++
++    // A script that moves the clock near the end.
++    for (int length : { 10, 60 }) {
++        reset();
++        events.emplace(start + length * minute - 1, Event { [&]() { now += hour; return 0; } });
++        assert(!pipboyRest(length / 60, length % 60, PIPBOY_REST_DURATION_DEFAULT));
++        assert(now == start + length * minute - 1 + hour);
++    }
++
++    // The rest hook does it.
++    reset();
++    hook = [&]() { hook = nullptr; now += 2 * hour; };
++    assert(!pipboyRest(1, 0, PIPBOY_REST_DURATION_DEFAULT));
++    assert(now >= start + 2 * hour);
++
++    // A town full of scripts doesn't hold up the rest.
++    reset();
++    std::function<int()> script = [&]() {
++        events.emplace(now + minute / 10, Event { script, true });
++        return 0;
++    };
++    events.emplace(start + 1, Event { script, true });
++    assert(!pipboyRest(24, 0, PIPBOY_REST_DURATION_DEFAULT));
++    assert(now == start + 24 * hour && passes <= 80);
++
++    // What stops the rest comes before anything else that's due.
++    reset();
++    bool after = false;
++    events.emplace(start + hour - 1, Event { []() { return 1; } });
++    events.emplace(start + hour - 1, Event { [&]() { after = true; return 0; } });
++    assert(pipboyRest(1, 0, PIPBOY_REST_DURATION_DEFAULT));
++    assert(!after && events.size() == 1 && now == start + hour - 1);
++
++    puts("pipboy_rest_test: passed");
++}
