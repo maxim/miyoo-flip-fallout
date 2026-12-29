@@ -25,6 +25,8 @@ shasum -a 256 rpu_v2.4.35.zip Fallout1in2.zip
 - `rpu_v2.4.34.zip`, which works too: `b8f8a9c900a553c4e781e74bcf805f5663bc37b3633ebfbebfc928b70470285e`
 - `Fallout1in2.zip` 2.0.3911: `7510d44b55db9f8945100321c859210cf4e77aa3beb4a3958d7c00c82bfc18ee`
 
+Tell the player about a crash in 2.4.35: in Vault City, once Old Joe has sent them to Happy Harry for weapons, their first answer to Harry ends the game. 2.4.34 doesn't have it, and saves work with both. [The fix](https://github.com/BGforgeNet/Fallout2_Restoration_Project/pull/424) will be in a later release. If there is one, say so, and that this repo hasn't been tried with it.
+
 The games have to be in English. Fallout 1 needs the folders of both games.
 
 ## 2. Build

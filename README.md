@@ -61,6 +61,8 @@ The art and text in these pictures belong to their respective owners. My license
 | Fallout 2 with more places, quests and fixes | Fallout 2 | [Restoration Project Updated](https://github.com/BGforgeNet/Fallout2_Restoration_Project/releases/tag/v2.4.35) 2.4.35, `rpu_v2.4.35.zip`. [2.4.34](https://github.com/BGforgeNet/Fallout2_Restoration_Project/releases/tag/v2.4.34) works too |
 | Fallout 1 | [Fallout 1](https://www.gog.com/game/fallout) and Fallout 2 | [Fallout et tu](https://github.com/rotators/Fo1in2/releases/tag/v2.0.3911) 2.0.3911, `Fallout1in2.zip` |
 
+**Version 2.4.35 can crash in Vault City.** Once Old Joe has sent you to Happy Harry for weapons, Harry says something odd, and your first answer ends the game. [The fix](https://github.com/BGforgeNet/Fallout2_Restoration_Project/pull/424) isn't in a release yet. Save before you talk to him. If you need that errand, 2.4.34 doesn't have the bug, and saves work with both.
+
 Take the zip files, not the installers, and leave them zipped. The engine changes don't need the Restoration Project. Fallout 1 does need Fallout et tu.
 
 GOG's installers are for Windows. On other systems, [innoextract](https://constexpr.org/innoextract/) unpacks them. The folder you need is the one with `master.dat` and `critter.dat` in it.
