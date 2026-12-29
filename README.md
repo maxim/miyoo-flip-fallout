@@ -4,6 +4,8 @@ Play Fallout 1 and Fallout 2 on the Miyoo Flip, a small handheld, with its butto
 
 This is my personal project, not a part of any of those. If something breaks, please open an issue here and don't bother their authors with it.
 
+The story behind it is in my blog post, [Old cRPGs on a Cheap Plastic Handheld](https://max.engineer/miyoo-flip-crpgs).
+
 ## Screenshots
 
 Taken at the Flip's own size, 640x480.
