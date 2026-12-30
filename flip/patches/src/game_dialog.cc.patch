@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-28
+Date: 2026-12-30
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/game_dialog.cc b/src/game_dialog.cc
-index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca9407c878 100644
+index 03c37a6b1cc4a1e2424327527878617fdc759102..b3aeb94c7de48b2f4f8f35ee2c7d5e135575bf2d 100644
 --- a/src/game_dialog.cc
 +++ b/src/game_dialog.cc
 @@ -1,7 +1,9 @@
@@ -48,7 +48,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
  static void partyMemberControlWindowHandleEvents();
  static int partyMemberCustomizationWindowInit();
  static void partyMemberCustomizationWindowFree();
-@@ -1106,7 +1117,13 @@ int _gdialogExitFromScript()
+@@ -1108,7 +1119,13 @@ int _gdialogExitFromScript()
      if (dialogSwitchMode == GAME_DIALOG_MODE_SWITCH_TO_BARTER
          || dialogSwitchMode == GAME_DIALOG_MODE_SWITCH_TO_PARTY_CONTROL
          || dialogSwitchMode == GAME_DIALOG_MODE_SWITCH_TO_PARTY_CUSTOMIZATION) {
@@ -63,7 +63,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
      }
  
      if (_gdialog_state == GAME_DIALOG_INACTIVE) {
-@@ -1147,6 +1164,9 @@ int _gdialogExitFromScript()
+@@ -1149,6 +1166,9 @@ int _gdialogExitFromScript()
  
      _gdialog_state = GAME_DIALOG_INACTIVE;
      dialogMode = GAME_DIALOG_MODE_NONE;
@@ -73,7 +73,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
  
      colorCycleEnable();
  
-@@ -1667,8 +1687,9 @@ int gameDialogShowReview()
+@@ -1669,8 +1689,9 @@ int gameDialogShowReview()
      int reviewStartIndex = 0;
      gameDialogReviewWindowUpdate(win, reviewStartIndex);
  
@@ -84,7 +84,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
          if (keyCode == 17 || keyCode == 24 || keyCode == 324) {
              showQuitConfirmationDialog();
          }
-@@ -1678,14 +1699,14 @@ int gameDialogShowReview()
+@@ -1680,14 +1701,14 @@ int gameDialogShowReview()
          }
  
          // likely scrolling
@@ -101,7 +101,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
              reviewStartIndex += 1;
              if (reviewStartIndex <= gameDialogReviewEntriesLength - 1) {
                  gameDialogReviewWindowUpdate(win, reviewStartIndex);
-@@ -2054,6 +2075,94 @@ void gameDialogRenderCaps()
+@@ -2056,6 +2077,94 @@ void gameDialogRenderCaps()
      fontSetCurrent(oldFont);
  }
  
@@ -196,7 +196,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
  // 0x4465C0 gdProcess
  int gameDialogProcessUI()
  {
-@@ -2079,7 +2188,28 @@ int gameDialogProcessUI()
+@@ -2081,7 +2190,28 @@ int gameDialogProcessUI()
      int pageOffsets[10];
      pageOffsets[0] = 0;
      for (;;) {
@@ -225,7 +225,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
  
          convertMouseWheelToArrowKey(&keyCode);
  
-@@ -2436,6 +2566,10 @@ void gameDialogRenderReply()
+@@ -2438,6 +2568,10 @@ void gameDialogRenderReply()
  // 0x446D30
  void _gdProcessUpdate()
  {
@@ -236,7 +236,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
      _replyRect.left = 5;
      _replyRect.top = 10;
      _replyRect.right = 374;
-@@ -2578,6 +2712,7 @@ void _gdProcessUpdate()
+@@ -2580,6 +2714,7 @@ void _gdProcessUpdate()
              _optionRect.top += 2;
  
              dialogOptionEntry->btn = buttonCreate(gameDialogOptionsWindow, 2, y, width, _optionRect.top - y - 4, 1200 + index, 1300 + index, -1, 49 + index, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
@@ -244,7 +244,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
              if (dialogOptionEntry->btn != -1) {
                  buttonSetCallbacks(dialogOptionEntry->btn, _gsound_red_butt_press, _gsound_red_butt_release);
              } else {
-@@ -2656,6 +2791,10 @@ void _gdDestroyHeadWindow()
+@@ -2658,6 +2793,10 @@ void _gdDestroyHeadWindow()
          _gdialog_window_destroy();
      } else if (dialogMode == GAME_DIALOG_MODE_BARTER) {
          gameDialogDestroyBarterWindow();
@@ -255,7 +255,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
      }
  
      if (gameDialogBackgroundWindow != -1) {
-@@ -3621,6 +3760,9 @@ void gameDialogDestroyBarterWindow()
+@@ -3633,6 +3772,9 @@ void gameDialogDestroyBarterWindow()
      objectDestroy(_barterer_temp_obj, nullptr);
      objectDestroy(gameDialogBartererTableObj, nullptr);
      objectDestroy(gameDialogPlayerTableObj, nullptr);
@@ -265,7 +265,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
  
      for (int index = 0; index < 9; index++) {
          buttonDestroy(_gdialog_buttons[index]);
-@@ -4028,21 +4170,22 @@ void gameDialogResetPartyMemberCcMsgIds()
+@@ -4040,21 +4182,22 @@ void gameDialogResetPartyMemberCcMsgIds()
  }
  
  // 0x449330
@@ -291,7 +291,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
  
      MessageListItem messageListItem;
  
-@@ -4068,10 +4211,27 @@ void partyMemberControlWindowHandleEvents()
+@@ -4080,10 +4223,27 @@ void partyMemberControlWindowHandleEvents()
  {
      MessageListItem messageListItem;
  
@@ -320,7 +320,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
              if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
                  showQuitConfirmationDialog();
              }
-@@ -4313,9 +4473,13 @@ void partyMemberCustomizationWindowFree()
+@@ -4325,9 +4485,13 @@ void partyMemberCustomizationWindowFree()
  // 0x449B3C
  void partyMemberCustomizationWindowHandleEvents()
  {
@@ -335,7 +335,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
          if (keyCode != -1) {
              if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
                  showQuitConfirmationDialog();
-@@ -4400,6 +4564,35 @@ void partyMemberCustomizationWindowUpdate()
+@@ -4412,6 +4576,35 @@ void partyMemberCustomizationWindowUpdate()
      fontSetCurrent(oldFont);
  }
  
@@ -371,7 +371,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
  // 0x449E64
  void _gdCustomSelectRedraw(unsigned char* dest, int pitch, int type, int selectedIndex)
  {
-@@ -4410,27 +4603,7 @@ void _gdCustomSelectRedraw(unsigned char* dest, int pitch, int type, int selecte
+@@ -4422,27 +4615,7 @@ void _gdCustomSelectRedraw(unsigned char* dest, int pitch, int type, int selecte
      for (int index = 0; index < 6; index++) {
          PartyMemberOptionSetting* ptr = &(_custom_settings[type][index]);
          if (ptr->messageId != -1) {
@@ -400,7 +400,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
  
              Color color;
              if (enabled) {
-@@ -4507,10 +4680,22 @@ int _gdCustomSelect(int option)
+@@ -4519,10 +4692,22 @@ int _gdCustomSelect(int option)
      int maxX = selectWindowX + backgroundFrmWidth - 42;
      int maxY = selectWindowY + backgroundFrmHeight - 42;
  
@@ -424,7 +424,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
          if (keyCode != -1) {
              if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
                  showQuitConfirmationDialog();
-@@ -4521,6 +4706,7 @@ int _gdCustomSelect(int option)
+@@ -4533,6 +4718,7 @@ int _gdCustomSelect(int option)
              }
  
              if (keyCode == KEY_RETURN || keyCode == 500) {
@@ -432,7 +432,7 @@ index 807e32e7bd0c23f599e6b6a7d0a8d72ffef04d3c..e75d9445b685ceaab7ed5c4b36637dca
                  PartyMemberOptionSetting* ptr = &(_custom_settings[option][value]);
                  _custom_current_selected[option] = value;
  
-@@ -4571,35 +4757,10 @@ int _gdCustomSelect(int option)
+@@ -4583,35 +4769,10 @@ int _gdCustomSelect(int option)
                                      done = true;
                                  }
                              } else {

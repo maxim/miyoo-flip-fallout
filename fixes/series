@@ -22,3 +22,5 @@ Rest-only-for-wounds-that-can-heal.patch after=Run-events-on-time-during-a-Pip-B
 Keep-carried-items-whose-picture-is-missing.patch
 Say-when-a-saved-map-couldn-t-be-read.patch
 Run-due-script-timers-on-the-world-map.patch
+Keep-the-voices-of-scripts-without-an-owner.patch
+Clear-the-last-outline-when-the-map-moves.patch

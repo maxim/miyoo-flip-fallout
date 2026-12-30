@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Wed, 30 Dec 2026 01:29:07 -0500
+Subject: [PATCH] Keep the voices of scripts without an owner
+
+Since #1016, only the NPC you talk to has a voice in a conversation.
+But a global script may speak for that NPC. In Fallout et tu, one
+gives the answers to "Tell me about", so Killian, Aradesh and every
+other talking head fell silent when asked. Let scripts that don't
+belong to anybody speak, as before.
+
+diff --git a/src/interpreter_extra.cc b/src/interpreter_extra.cc
+index 8e090794cdc1719af065fa38bc842c0a19d12cd4..f81c10c07b0acf39231eef7087e40a43b87b0b20 100644
+--- a/src/interpreter_extra.cc
++++ b/src/interpreter_extra.cc
+@@ -3074,9 +3074,11 @@ static void opGetMessageString(Program* program)
+     char* string;
+     if (messageIndex >= 0) {
+         // The world keeps running behind dialogue opened from a timed event,
+-        // so other NPCs and global scripts can still bark. Show their text,
+-        // but don't let them cut off the NPC the player is talking to.
+-        bool voiced = !gameDialogWindowActive() || speaker == gGameDialogSpeaker;
++        // so other NPCs can still bark. Show their text, but don't let them
++        // cut off the NPC the player is talking to. A script without an owner
++        // may be speaking for that NPC: Fallout et tu's global script gives
++        // the voiced answers to "Tell me about".
++        bool voiced = !gameDialogWindowActive() || speaker == nullptr || speaker == gGameDialogSpeaker;
+         string = _scr_get_msg_str_speech(messageListIndex, messageIndex, voiced ? 1 : 0, speaker);
+         if (string == nullptr) {
+             debugPrint("\nError: No message file EXISTS!: index %d, line %d", messageListIndex, messageIndex);

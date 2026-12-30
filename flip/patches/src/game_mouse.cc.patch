@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-28
+Date: 2026-12-30
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/game_mouse.cc b/src/game_mouse.cc
-index 15b55cf8e8f570775f8a262e76bf0c68f4f866bc..044facaf68c118575f69f4b8a74c53daf12a3e45 100644
+index bac159302a4d5c4cfa91323e325a4ed8717a6a08..21c639f4a148244e4424b0a2f5ddfe99565b8170 100644
 --- a/src/game_mouse.cc
 +++ b/src/game_mouse.cc
 @@ -1,4 +1,5 @@
@@ -12,7 +12,7 @@ index 15b55cf8e8f570775f8a262e76bf0c68f4f866bc..044facaf68c118575f69f4b8a74c53da
  
  #include <assert.h>
  #include <stdio.h>
-@@ -1592,6 +1593,12 @@ void gameMouseSetMode(GameMouseMode mode)
+@@ -1696,6 +1697,12 @@ void gameMouseSetMode(GameMouseMode mode)
  }
  
  // 0x44CB6C
@@ -25,7 +25,7 @@ index 15b55cf8e8f570775f8a262e76bf0c68f4f866bc..044facaf68c118575f69f4b8a74c53da
  GameMouseMode gameMouseGetMode()
  {
      return gGameMouseMode;
-@@ -2836,6 +2843,10 @@ int gameMouseHandleScrolling(int x, int y, MouseCursorType cursor)
+@@ -2941,6 +2948,10 @@ int gameMouseHandleScrolling(int x, int y, MouseCursorType cursor)
          return -1;
      }
  

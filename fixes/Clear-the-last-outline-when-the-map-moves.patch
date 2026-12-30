@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Max Chernyak <hello@max.engineer>
+Date: Wed, 30 Dec 2026 01:29:07 -0500
+Subject: [PATCH] Clear the last outline when the map moves
+
+Only a moving pointer cleared the outline of the item or body that was
+under it. If the map scrolled under a pointer that stayed put, the
+next thing got an outline and the one before kept its own, until the
+map was loaded again. Clear that one first.
+
+diff --git a/src/game_mouse.cc b/src/game_mouse.cc
+index 7de959dde2c7214eee2c1e54f321a6ca9c663a82..bac159302a4d5c4cfa91323e325a4ed8717a6a08 100644
+--- a/src/game_mouse.cc
++++ b/src/game_mouse.cc
+@@ -408,6 +408,12 @@ static bool gameMouseShouldHighlightCritter(bool obscured)
+ 
+ static void gameMouseSetObjectOutline(Object* object, OutlineType outlineType)
+ {
++    // The map can move under a pointer that stays put, and only a pointer that
++    // moves clears the outline of what was under it before.
++    if (object != gGameMouseHighlightedObject) {
++        gameMouseRemoveObjectOutline(gGameMouseHighlightedObject);
++    }
++
+     Rect rect;
+     if (objectSetOutline(object, outlineType, &rect) == 0) {
+         tileWindowRefreshRect(&rect, gElevation);

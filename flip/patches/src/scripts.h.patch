@@ -1,12 +1,12 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-23
+Date: 2026-12-30
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/scripts.h b/src/scripts.h
-index 8f38e5126d512999f44bdd0eafadf65fd47bdcf0..3de0a6816d2e1e5168909667824ce434322fc005 100644
+index 10e263453f58881081ff7ace32699241499b2b4a..b39b8f6822b3021b5fd768f7600e79640ad5152a 100644
 --- a/src/scripts.h
 +++ b/src/scripts.h
-@@ -304,6 +304,7 @@ int scriptEventWrite(File* stream, void* data);
+@@ -307,6 +307,7 @@ int scriptEventWrite(File* stream, void* data);
  int scriptEventRead(File* stream, void** dataPtr);
  int scriptEventProcess(Object* obj, void* data);
  int _scripts_clear_combat_requests(Script* script);

@@ -8,7 +8,7 @@ save fail to load, for example after removing a mod. On the ground,
 such an item already stays. Keep a carried one too, and log it.
 
 diff --git a/src/object.cc b/src/object.cc
-index 10494b933bda9ad8b15cbd3f634f893683c8b77d..03c333c17b0e3c55dd4a5a2632dac17cc4b96d37 100644
+index 94f145303339451a8f38a93f6a8f9aafbf022705..2c2c5da2fa84a80b5386e6cad2ff4e07cceea2ee 100644
 --- a/src/object.cc
 +++ b/src/object.cc
 @@ -661,9 +661,7 @@ static int objectLoadAllInternal(File* stream)
