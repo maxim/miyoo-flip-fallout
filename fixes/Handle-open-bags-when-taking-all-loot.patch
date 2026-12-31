@@ -11,7 +11,7 @@ Give the loot to the character and return the target pane to the
 top of its inventory before redrawing it.
 
 diff --git a/src/inventory.cc b/src/inventory.cc
-index 4a4ba790697f2452244333a5ab6856a75f2b0079..e6d83eeeafac580f0837811660aa2e6ad6c1c8c0 100644
+index bc72ae11919c8123c965e73091f2f99e34d037b2..73a0e9ab2df6123c5b2a1e8ad5305500eefa388d 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
 @@ -1326,6 +1326,14 @@ static FrmId getTargetDisplayFrmId()
@@ -62,7 +62,7 @@ index 4a4ba790697f2452244333a5ab6856a75f2b0079..e6d83eeeafac580f0837811660aa2e6a
                  } else {
                      // Sorry, you cannot carry that much.
                      messageListItem.num = 31;
-@@ -5916,11 +5923,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
+@@ -5919,11 +5926,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
      gBartererTableInventory = &(bartererTable->data.inventory);
  
      gInventoryBarterBackgroundWindow = win;

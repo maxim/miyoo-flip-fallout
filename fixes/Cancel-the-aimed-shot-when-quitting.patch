@@ -11,10 +11,10 @@ Treat a quit request like Escape so the window closes without
 firing a shot.
 
 diff --git a/src/combat.cc b/src/combat.cc
-index 105ada4a0c8c18a6ff45f61c7b35746f2f896b5f..917eebef14ee4594ce7748ed9fe90ab7ea5467e1 100644
+index c1fb2e7110f8ba69036acec712bcadf9d35449e0..0eddcd6f3c0ae2f3420b91a39b6e1cafbcc344e6 100644
 --- a/src/combat.cc
 +++ b/src/combat.cc
-@@ -5894,6 +5894,7 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
+@@ -5896,6 +5896,7 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
          }
  
          if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {

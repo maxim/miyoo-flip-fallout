@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-28
+Date: 2026-12-31
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/inventory.cc b/src/inventory.cc
-index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038fbc28270b 100644
+index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70e80be372 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
 @@ -1,4 +1,6 @@
@@ -1080,7 +1080,7 @@ index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038f
              int quantityToMove = quantity;
              if (quantity > 1 && !immediate) {
                  quantityToMove = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity);
-@@ -5602,11 +6132,9 @@ static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer
+@@ -5603,11 +6133,9 @@ static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer
      if (ProtoId(item) == ItemProtoTypeId::Money && !gGameDialogSpeakerIsPartyMember) {
          // Calculate change money automatically
          auto [totalCostNpc, totalCostPlayer] = barterComputeTablesValue(_stack[0], _target_stack[0]);
@@ -1095,7 +1095,7 @@ index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038f
              if (immediate) {
                  return suggestedValue;
              }
-@@ -5653,7 +6181,7 @@ static void _drag_item_loop(Object* item, bool immediate)
+@@ -5654,7 +6182,7 @@ static void _drag_item_loop(Object* item, bool immediate)
  }
  
  // 0x474DAC barter_move_inventory
@@ -1104,7 +1104,7 @@ index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038f
  {
      Rect rect;
      if (fromDude) {
-@@ -5682,11 +6210,10 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
+@@ -5683,11 +6211,10 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
          windowRefreshRect(gInventoryWindow, &rect);
      }
  
@@ -1118,7 +1118,7 @@ index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038f
              int quantityToMove = barterGetMovedQuantity(item, quantity, true, true, immediate);
              if (quantityToMove != -1) {
                  if (itemMoveForce(_inven_dude, sourceTable, item, quantityToMove) == -1) {
-@@ -5695,7 +6222,7 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
+@@ -5696,7 +6223,7 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
              }
          }
      } else {
@@ -1127,7 +1127,7 @@ index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038f
              int quantityToMove = barterGetMovedQuantity(item, quantity, false, true, immediate);
              if (quantityToMove != -1) {
                  if (itemMoveForce(npc, sourceTable, item, quantityToMove) == -1) {
-@@ -5709,7 +6236,7 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
+@@ -5710,7 +6237,7 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
  }
  
  // 0x475070 barter_move_from_table_inventory
@@ -1136,7 +1136,7 @@ index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038f
  {
      if (inventoryWouldCycle(item, fromDude ? _inven_dude : npc)) return;
  
-@@ -5740,11 +6267,10 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
+@@ -5741,11 +6268,10 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
          windowRefreshRect(gInventoryWindow, &rect);
      }
  
@@ -1150,7 +1150,7 @@ index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038f
              int quantityToMove = barterGetMovedQuantity(item, quantity, true, false, immediate);
              if (quantityToMove != -1) {
                  if (itemMoveForce(sourceTable, _inven_dude, item, quantityToMove) == -1) {
-@@ -5753,7 +6279,7 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
+@@ -5754,7 +6280,7 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
              }
          }
      } else {
@@ -1159,7 +1159,7 @@ index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038f
              int quantityToMove = barterGetMovedQuantity(item, quantity, false, false, immediate);
              if (quantityToMove != -1) {
                  if (itemMoveForce(sourceTable, npc, item, quantityToMove) == -1) {
-@@ -5782,6 +6308,8 @@ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable,
+@@ -5783,6 +6309,8 @@ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable,
      auto [requestValue, offerValue] = gGameDialogSpeakerIsPartyMember
          ? barterComputeTablesWeight(_stack[0], _target_stack[0])
          : barterComputeTablesValue(_stack[0], _target_stack[0]);
@@ -1168,7 +1168,7 @@ index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038f
  
      if (leftTable != nullptr) {
          inventoryUpdateScrollButtons(playerTableScrollUpButton, playerTableScrollDownButton,
-@@ -5959,6 +6487,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
+@@ -5962,6 +6490,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
          assert(false && "Should be unreachable");
      }
  
@@ -1176,7 +1176,7 @@ index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038f
      int keyCode = -1;
      for (;;) {
          if (keyCode == KEY_ESCAPE || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
-@@ -5968,6 +6497,13 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
+@@ -5971,6 +6500,13 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
          keyCode = inputGetInput();
          MouseButtonEvent mouseEvent = mouseGetEvent();
          barterClampTableOffsets();
@@ -1190,7 +1190,7 @@ index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038f
          InventoryScrollerDisplayContext inventoryScrollerContext { INVENTORY_WINDOW_TYPE_TRADE, nullptr };
          InventoryScrollerDisplayContext targetScrollerContext { INVENTORY_WINDOW_TYPE_TRADE, _target_pud };
          InventoryScrollerBarterContext barterScrollerContext { win, playerTable, bartererTable };
-@@ -6093,85 +6629,41 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
+@@ -6096,85 +6632,41 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
                  } else {
                      inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
                  }
@@ -1299,7 +1299,7 @@ index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038f
  
      itemMoveAll(hiddenBox, barterer);
      objectDestroy(hiddenBox, nullptr);
-@@ -6317,36 +6809,22 @@ static void inventoryUnloadWeaponToOwner(Object* owner, Object* weapon)
+@@ -6320,36 +6812,22 @@ static void inventoryUnloadWeaponToOwner(Object* owner, Object* weapon)
      }
  }
  
@@ -1349,7 +1349,7 @@ index 964145a3e5e703f9188769eb4673926f6acbd4d8..e34285d57637f8ee933280d435e8038f
          return INVENTORY_AMMO_MOVE_RESULT_FAILED;
      }
  
-@@ -6959,4 +7437,10 @@ int inventoryUnwieldSlot(Object* critter, InvenSlot slot)
+@@ -6962,4 +7440,10 @@ int inventoryUnwieldSlot(Object* critter, InvenSlot slot)
      return 0;
  }
  

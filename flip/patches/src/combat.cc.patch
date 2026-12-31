@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-30
+Date: 2026-12-31
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/combat.cc b/src/combat.cc
-index 917eebef14ee4594ce7748ed9fe90ab7ea5467e1..7b19e4fcf3c30fd4a2071a3aa0a7f0040edec01a 100644
+index 0eddcd6f3c0ae2f3420b91a39b6e1cafbcc344e6..72da74e1aac48e54db00487e8216c4eac5771606 100644
 --- a/src/combat.cc
 +++ b/src/combat.cc
 @@ -1,4 +1,6 @@
@@ -48,7 +48,7 @@ index 917eebef14ee4594ce7748ed9fe90ab7ea5467e1..7b19e4fcf3c30fd4a2071a3aa0a7f004
          scheduler.finishUpdate();
      }
  
-@@ -5852,6 +5857,14 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
+@@ -5854,6 +5859,18 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
      int oldFont = fontGetCurrent();
      fontSetCurrent(101);
  
@@ -60,32 +60,36 @@ index 917eebef14ee4594ce7748ed9fe90ab7ea5467e1..7b19e4fcf3c30fd4a2071a3aa0a7f004
 +    flipPicker.window = { calledShotWindowX, calledShotWindowY, CALLED_SHOT_WINDOW_WIDTH, CALLED_SHOT_WINDOW_HEIGHT };
 +    flipPicker.magnify = true;
 +
++    const auto label = [critter](HitLocation location) {
++        const char* name = hitLocationGetName(critter, location);
++        return name != nullptr ? name : "<missing>";
++    };
      for (int index = 0; index < 4; index++) {
          int probability;
          int btn;
-@@ -5862,6 +5875,10 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
+@@ -5864,6 +5881,10 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
          btn = buttonCreate(gCalledShotWindow, 33, _call_ty[index] - 90, 128, 20, index, index, -1, index, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
          buttonSetMouseCallbacks(btn, _draw_loc_on_, _draw_loc_off, nullptr, nullptr);
          _draw_loc_(index, COLOR_GREEN);
 +        // Outline the label (drawn from x 74), not the hit chance box beside it.
 +        flipPicker.rect[index] = { calledShotWindowX + 70, calledShotWindowY + _call_ty[index] - 90, 94, 20 };
-+        snprintf(flipPicker.name[index], sizeof(flipPicker.name[index]), "%s", hitLocationGetName(critter, _hit_loc_left[index]));
++        snprintf(flipPicker.name[index], sizeof(flipPicker.name[index]), "%s", label(_hit_loc_left[index]));
 +        flipPicker.value[index] = probability;
  
          probability = _determine_to_hit_from_tile(gDude, attackerTile, critter, _hit_loc_right[index], hitMode);
          _print_tohit(windowBuffer + CALLED_SHOT_WINDOW_WIDTH * (_call_ty[index] - 86) + 453, CALLED_SHOT_WINDOW_WIDTH, probability);
-@@ -5869,6 +5886,10 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
+@@ -5871,6 +5892,10 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
          btn = buttonCreate(gCalledShotWindow, 341, _call_ty[index] - 90, 128, 20, index + 4, index + 4, -1, index + 4, nullptr, nullptr, nullptr, BUTTON_FLAG_NONE);
          buttonSetMouseCallbacks(btn, _draw_loc_on_, _draw_loc_off, nullptr, nullptr);
          _draw_loc_(index + 4, COLOR_GREEN);
 +        // Right-hand labels end at x 431.
 +        flipPicker.rect[index + 4] = { calledShotWindowX + 339, calledShotWindowY + _call_ty[index] - 90, 96, 20 };
-+        snprintf(flipPicker.name[index + 4], sizeof(flipPicker.name[index + 4]), "%s", hitLocationGetName(critter, _hit_loc_right[index]));
++        snprintf(flipPicker.name[index + 4], sizeof(flipPicker.name[index + 4]), "%s", label(_hit_loc_right[index]));
 +        flipPicker.value[index + 4] = probability;
      }
  
      windowRefresh(gCalledShotWindow);
-@@ -5880,10 +5901,16 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
+@@ -5882,10 +5907,16 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
  
      _gmouse_disable(0);
      gameMouseSetCursor(MOUSE_CURSOR_ARROW);
@@ -102,7 +106,7 @@ index 917eebef14ee4594ce7748ed9fe90ab7ea5467e1..7b19e4fcf3c30fd4a2071a3aa0a7f004
  
          if (eventCode == KEY_ESCAPE) {
              break;
-@@ -5901,6 +5928,7 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
+@@ -5903,6 +5934,7 @@ static int calledShotSelectHitLocation(Object* critter, HitLocation* hitLocation
          scheduler.finishUpdate();
      }
  

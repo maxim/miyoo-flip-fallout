@@ -8,7 +8,7 @@ a loop in the inventory. Check the destination's owners before
 removing anything, while the full chain is still available.
 
 diff --git a/src/inventory.cc b/src/inventory.cc
-index e6d83eeeafac580f0837811660aa2e6ad6c1c8c0..fca3e0c7d370788b71695096632dfad43653cf59 100644
+index 73a0e9ab2df6123c5b2a1e8ad5305500eefa388d..165d32fe9bd370a0577a488b140784dc9e49721c 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
 @@ -1326,6 +1326,16 @@ static FrmId getTargetDisplayFrmId()
@@ -45,7 +45,7 @@ index e6d83eeeafac580f0837811660aa2e6ad6c1c8c0..fca3e0c7d370788b71695096632dfad4
  
      bool needRefresh = true;
  
-@@ -5716,6 +5727,8 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
+@@ -5717,6 +5728,8 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
  // 0x475070 barter_move_from_table_inventory
  static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Object* npc, Object* sourceTable, bool fromDude)
  {
@@ -54,7 +54,7 @@ index e6d83eeeafac580f0837811660aa2e6ad6c1c8c0..fca3e0c7d370788b71695096632dfad4
      Rect rect;
      if (fromDude) {
          rect.left = INVENTORY_TRADE_INNER_LEFT_SCROLLER_X_PAD;
-@@ -6271,7 +6284,7 @@ static void _container_exit(int keyCode, int inventoryWindowType)
+@@ -6274,7 +6287,7 @@ static void _container_exit(int keyCode, int inventoryWindowType)
  // 0x476464
  static int _drop_into_container(Object* container, Object* item, int sourceIndex, Object** itemSlot, int quantity)
  {

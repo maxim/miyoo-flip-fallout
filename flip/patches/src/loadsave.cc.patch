@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-23
+Date: 2026-12-31
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/loadsave.cc b/src/loadsave.cc
-index 8b58b5f87f487ac10bcb1e9fe76743d09fe9d4e4..d08de271e838ed4c46dffbff173a39336ec9eb8b 100644
+index a999606e836825c71d97c5f9fcede60b5d490840..6c3ace868982cb1839abb2b79d993433a739e74b 100644
 --- a/src/loadsave.cc
 +++ b/src/loadsave.cc
 @@ -1,4 +1,5 @@
@@ -72,7 +72,7 @@ index 8b58b5f87f487ac10bcb1e9fe76743d09fe9d4e4..d08de271e838ed4c46dffbff173a3933
          return -1;
      }
      assert(slot == _slot_cursor);
-@@ -2142,6 +2147,49 @@ static int lsgLoadGameInSlot(int slot)
+@@ -2128,6 +2133,49 @@ static int lsgLoadGameInSlot(int slot)
      return 0;
  }
  
@@ -122,7 +122,7 @@ index 8b58b5f87f487ac10bcb1e9fe76743d09fe9d4e4..d08de271e838ed4c46dffbff173a3933
  // 0x47DF10
  static int lsgSaveHeaderInSlot(int slot)
  {
-@@ -2626,9 +2674,17 @@ static int _GetComment(int slot)
+@@ -2612,9 +2660,17 @@ static int _GetComment(int slot)
      std::string cancelText = getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 105);
      std::string title = getmsg(&gLoadSaveMessageList, &gLoadSaveMessageListItem, 130);
  
