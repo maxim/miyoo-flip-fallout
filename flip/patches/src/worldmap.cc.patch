@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-28
+Date: 2026-12-31
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/worldmap.cc b/src/worldmap.cc
-index 3fb7cd7e93873524a23483f8d2dc8a3ddf163f4f..0767204746363011f80dce6a711d7eefde2ec814 100644
+index c68fc451bbe173910f0a62cf939e428845293906..6320383f54de91e67599fa400ea429141c3c3e35 100644
 --- a/src/worldmap.cc
 +++ b/src/worldmap.cc
 @@ -11,6 +11,7 @@
@@ -409,7 +409,7 @@ index 3fb7cd7e93873524a23483f8d2dc8a3ddf163f4f..0767204746363011f80dce6a711d7eef
  
          // SFALL: WorldmapLoopHook.
          sfall_gl_scr_process_worldmap();
-@@ -3723,12 +4068,12 @@ static int wmWorldMapFunc(int a1)
+@@ -3722,12 +4067,12 @@ static int wmWorldMapFunc(int a1)
              }
          }
  
@@ -425,7 +425,7 @@ index 3fb7cd7e93873524a23483f8d2dc8a3ddf163f4f..0767204746363011f80dce6a711d7eef
                      if (wmGenData.currentAreaId != CITY_INVALID) {
                          CityInfo* city = &(wmAreaInfoList[wmGenData.currentAreaId]);
                          if (city->visitedState == VisitedState::Visited && city->mapFid != -1) {
-@@ -3871,6 +4216,7 @@ static int wmWorldMapFunc(int a1)
+@@ -3870,6 +4215,7 @@ static int wmWorldMapFunc(int a1)
              break;
          }
  
@@ -433,7 +433,7 @@ index 3fb7cd7e93873524a23483f8d2dc8a3ddf163f4f..0767204746363011f80dce6a711d7eef
          renderFpsCounter();
          scheduler.finishUpdate();
      }
-@@ -5683,6 +6029,12 @@ static void wmMouseBkProc()
+@@ -5682,6 +6028,12 @@ static void wmMouseBkProc()
      int y;
      mouseGetPosition(&x, &y);
  
@@ -446,7 +446,7 @@ index 3fb7cd7e93873524a23483f8d2dc8a3ddf163f4f..0767204746363011f80dce6a711d7eef
      int dx = 0;
      if (x == screenGetWidth() - 1) {
          dx = 1;
-@@ -6859,9 +7211,14 @@ static int wmTownMapFunc(Map* mapIdxPtr)
+@@ -6858,9 +7210,14 @@ static int wmTownMapFunc(Map* mapIdxPtr)
      }
  
      CityInfo* city = &(wmAreaInfoList[wmGenData.currentAreaId]);
@@ -462,7 +462,7 @@ index 3fb7cd7e93873524a23483f8d2dc8a3ddf163f4f..0767204746363011f80dce6a711d7eef
          if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
              showQuitConfirmationDialog();
          }
-@@ -7557,6 +7914,13 @@ static void wmRunLocalMapEnterHook(Map* mapIdxPtr)
+@@ -7556,6 +7913,13 @@ static void wmRunLocalMapEnterHook(Map* mapIdxPtr)
      }
  }
  
@@ -476,7 +476,7 @@ index 3fb7cd7e93873524a23483f8d2dc8a3ddf163f4f..0767204746363011f80dce6a711d7eef
  // 0x4C5804 wmAreaFindFirstValidMap
  static int wmAreaFindFirstValidMap(Map* mapIdxPtr, MapElevation* elevationPtr, int* tilePtr, Rotation* rotationPtr)
  {
-@@ -7762,4 +8126,16 @@ void wmForceEncounter(Map map, EncounterFlag flags)
+@@ -7761,4 +8125,16 @@ void wmForceEncounter(Map map, EncounterFlag flags)
      }
  }
  

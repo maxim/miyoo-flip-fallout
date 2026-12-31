@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-27
+Date: 2026-12-31
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/animation.cc b/src/animation.cc
-index e01b1f9d89beec6fda0a1803743b8792a95134d2..9e97e219be06a609ff92d53bf9ded770c48d3f65 100644
+index 81e2dcfcc367049ae7cc5b552b5a73263a3d1ba9..c28a3d2d5be8c86a16838ef73e26161e00b0b4cd 100644
 --- a/src/animation.cc
 +++ b/src/animation.cc
 @@ -1,4 +1,6 @@
@@ -58,7 +58,7 @@ index e01b1f9d89beec6fda0a1803743b8792a95134d2..9e97e219be06a609ff92d53bf9ded770
          case ANIM_KIND_MOVE_TO_TILE:
              rc = animateMoveObjectToTile(animationDescription->owner, animationDescription->tile, animationDescription->elevation, animationDescription->actionPoints, animationDescription->anim, animationSequenceIndex, animationDescription->moveOptions);
              break;
-@@ -2526,7 +2536,7 @@ static int animateMoveObjectToTile(Object* obj, int tile, MapElevation elev, int
+@@ -2531,7 +2541,7 @@ static int animateMoveObjectToTile(Object* obj, int tile, MapElevation elev, int
  }
  
  // 0x416DFC
@@ -67,7 +67,7 @@ index e01b1f9d89beec6fda0a1803743b8792a95134d2..9e97e219be06a609ff92d53bf9ded770
  {
      if (gAnimationCurrentSad == ANIMATION_SAD_LIST_CAPACITY) {
          return -1;
-@@ -2545,7 +2555,13 @@ static int _anim_move(Object* obj, int tile, AnimationType anim, int animationSe
+@@ -2550,7 +2560,13 @@ static int _anim_move(Object* obj, int tile, AnimationType anim, int animationSe
      sad->animationSequenceIndex = animationSequenceIndex;
      sad->anim = anim;
  
@@ -82,7 +82,7 @@ index e01b1f9d89beec6fda0a1803743b8792a95134d2..9e97e219be06a609ff92d53bf9ded770
      if (sad->length == 0) {
          sad->step = ANIM_COMPLETE;
          return -1;
-@@ -2663,6 +2679,256 @@ static int _check_for_falling(Object* obj, AnimationType anim, int a3)
+@@ -2668,6 +2684,256 @@ static int _check_for_falling(Object* obj, AnimationType anim, int a3)
      return 0;
  }
  
@@ -339,7 +339,7 @@ index e01b1f9d89beec6fda0a1803743b8792a95134d2..9e97e219be06a609ff92d53bf9ded770
  // 0x417360
  static void _object_move(int index)
  {
-@@ -2674,6 +2940,43 @@ static void _object_move(int index)
+@@ -2679,6 +2945,43 @@ static void _object_move(int index)
      Rect dirtyRect;
      Rect tempRect;
  
@@ -383,7 +383,7 @@ index e01b1f9d89beec6fda0a1803743b8792a95134d2..9e97e219be06a609ff92d53bf9ded770
      if (sad->step == SAD_INIT) {
          if (avoidExitGrids && isExitGridAt(object->tile, object->elevation)) {
              sad->step = ANIM_COMPLETE;
-@@ -2688,13 +2991,26 @@ static void _object_move(int index)
+@@ -2693,13 +2996,26 @@ static void _object_move(int index)
          objectSetRotation(object, static_cast<Rotation>(sad->rotations[0]), &tempRect);
          rectUnion(&dirtyRect, &tempRect, &dirtyRect);
  
@@ -410,7 +410,7 @@ index e01b1f9d89beec6fda0a1803743b8792a95134d2..9e97e219be06a609ff92d53bf9ded770
      }
  
      int frameX;
-@@ -2703,8 +3019,31 @@ static void _object_move(int index)
+@@ -2708,8 +3024,31 @@ static void _object_move(int index)
      CacheEntry* cacheHandle;
      Art* art = artLock(FrmId(object), &cacheHandle);
      if (art != nullptr) {
@@ -443,7 +443,7 @@ index e01b1f9d89beec6fda0a1803743b8792a95134d2..9e97e219be06a609ff92d53bf9ded770
      } else {
          frameX = 0;
          frameY = 0;
-@@ -2724,7 +3063,13 @@ static void _object_move(int index)
+@@ -2729,7 +3068,13 @@ static void _object_move(int index)
          Object* obstacle = _obj_blocking_at(object, nextTile, object->elevation);
          bool isExitGrid = avoidExitGrids && isExitGridAt(nextTile, object->elevation);
          if (obstacle != nullptr || isExitGrid) {
@@ -458,7 +458,7 @@ index e01b1f9d89beec6fda0a1803743b8792a95134d2..9e97e219be06a609ff92d53bf9ded770
                  sad->length = animationFindMovePath(*sad, 1);
                  if (sad->length != 0) {
                      objectSetLocation(object, object->tile, object->elevation, &tempRect);
-@@ -2799,7 +3144,17 @@ static void _object_move(int index)
+@@ -2804,7 +3149,17 @@ static void _object_move(int index)
  
              sad->step += 1;
  
@@ -477,7 +477,7 @@ index e01b1f9d89beec6fda0a1803743b8792a95134d2..9e97e219be06a609ff92d53bf9ded770
                  sad->step = ANIM_COMPLETE;
              } else {
                  objectSetRotation(object, static_cast<Rotation>(sad->rotations[sad->step]), &tempRect);
-@@ -2811,6 +3166,7 @@ static void _object_move(int index)
+@@ -2816,6 +3171,7 @@ static void _object_move(int index)
          }
      }
  
@@ -485,7 +485,7 @@ index e01b1f9d89beec6fda0a1803743b8792a95134d2..9e97e219be06a609ff92d53bf9ded770
      tileWindowRefreshRect(&dirtyRect, object->elevation);
      if (sad->step == ANIM_COMPLETE) {
          _anim_set_continue(sad->animationSequenceIndex, 1);
-@@ -2925,7 +3281,15 @@ void _object_animate()
+@@ -2930,7 +3286,15 @@ void _object_animate()
          Object* object = sad->obj;
  
          unsigned int time = getTicks();

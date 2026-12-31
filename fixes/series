@@ -1,6 +1,5 @@
 # In the order they go on. "after=" names a fix that has to go on first.
 Cancel-the-aimed-shot-when-quitting.patch
-Check-where-the-car-ran-out-of-fuel.patch https://github.com/fallout2-ce/fallout2-ce/pull/1022
 Let-the-world-map-scroll-to-the-last-town.patch
 Handle-long-words-and-newlines-in-script-windows.patch
 Show-long-answers-in-script-windows.patch after=Handle-long-words-and-newlines-in-script-windows.patch

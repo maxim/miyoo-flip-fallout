@@ -12,10 +12,10 @@ the last rows of the background for longer lists so the labels
 stay aligned with their buttons.
 
 diff --git a/src/worldmap.cc b/src/worldmap.cc
-index ae37b6a8286db5de0d9c1b2e6a55c8a01149ca33..3fb7cd7e93873524a23483f8d2dc8a3ddf163f4f 100644
+index 7c75981b0a6e433a3929278b49b39cf3f4e5182c..c68fc451bbe173910f0a62cf939e428845293906 100644
 --- a/src/worldmap.cc
 +++ b/src/worldmap.cc
-@@ -5106,11 +5106,27 @@ static int wmQuickDestinationRow(int keyCode)
+@@ -5105,11 +5105,27 @@ static int wmQuickDestinationRow(int keyCode)
      return -1;
  }
  
@@ -44,7 +44,7 @@ index ae37b6a8286db5de0d9c1b2e6a55c8a01149ca33..3fb7cd7e93873524a23483f8d2dc8a3d
  }
  
  // 0x4C219C wmInterfaceScrollTabsStart
-@@ -7389,7 +7405,7 @@ static int wmRefreshTabs()
+@@ -7388,7 +7404,7 @@ static int wmRefreshTabs()
  {
      Buffer2D dest(wmBkWinBuf, worldmapLayout.width(), worldmapLayout.height());
      ConstBuffer2D tabs = wmGenData.tabsBackgroundFrmImage.getBuffer();
