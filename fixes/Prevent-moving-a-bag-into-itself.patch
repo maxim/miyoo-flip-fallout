@@ -8,7 +8,7 @@ a loop in the inventory. Check the destination's owners before
 removing anything, while the full chain is still available.
 
 diff --git a/src/inventory.cc b/src/inventory.cc
-index 73a0e9ab2df6123c5b2a1e8ad5305500eefa388d..165d32fe9bd370a0577a488b140784dc9e49721c 100644
+index 0b272f5ca23713c4801e50cac620e9ca2f60f990..4b39891e2c3159dae333279adc5ed7ae5f1336e5 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
 @@ -1326,6 +1326,16 @@ static FrmId getTargetDisplayFrmId()
@@ -28,7 +28,7 @@ index 73a0e9ab2df6123c5b2a1e8ad5305500eefa388d..165d32fe9bd370a0577a488b140784dc
  static void resetTargetStack(Object* target)
  {
      _target_curr_stack = 0;
-@@ -5123,7 +5133,7 @@ int inventoryOpenLooting(Object* looter, Object* target)
+@@ -5130,7 +5140,7 @@ int inventoryOpenLooting(Object* looter, Object* target)
                  int maxCarryWeight = critterGetStat(recipient, STAT_CARRY_WEIGHT);
                  int currentWeight = objectGetInventoryWeight(recipient);
                  int newInventoryWeight = objectGetInventoryWeight(target);
@@ -37,7 +37,7 @@ index 73a0e9ab2df6123c5b2a1e8ad5305500eefa388d..165d32fe9bd370a0577a488b140784dc
                      itemMoveAll(target, recipient);
                      // Take All moves even the bag the target pane was inside.
                      resetTargetStack(target);
-@@ -5332,6 +5342,7 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+@@ -5343,6 +5353,7 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
  {
      assert(stealXpOverridePtr != nullptr);
      *stealXpOverridePtr = -1;
@@ -45,7 +45,7 @@ index 73a0e9ab2df6123c5b2a1e8ad5305500eefa388d..165d32fe9bd370a0577a488b140784dc
  
      bool needRefresh = true;
  
-@@ -5717,6 +5728,8 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
+@@ -5728,6 +5739,8 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
  // 0x475070 barter_move_from_table_inventory
  static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Object* npc, Object* sourceTable, bool fromDude)
  {
@@ -54,7 +54,7 @@ index 73a0e9ab2df6123c5b2a1e8ad5305500eefa388d..165d32fe9bd370a0577a488b140784dc
      Rect rect;
      if (fromDude) {
          rect.left = INVENTORY_TRADE_INNER_LEFT_SCROLLER_X_PAD;
-@@ -6274,7 +6287,7 @@ static void _container_exit(int keyCode, int inventoryWindowType)
+@@ -6285,7 +6298,7 @@ static void _container_exit(int keyCode, int inventoryWindowType)
  // 0x476464
  static int _drop_into_container(Object* container, Object* item, int sourceIndex, Object** itemSlot, int quantity)
  {

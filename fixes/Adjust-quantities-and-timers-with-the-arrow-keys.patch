@@ -9,10 +9,10 @@ Use Left and Right for ten items or a minute, keeping the same
 limits as the on-screen buttons.
 
 diff --git a/src/inventory.cc b/src/inventory.cc
-index 446167b5e07e4393fb343222ae807a6b9ea6bfde..3a71a020e9a67a4b258a65bc4e77b58e021f671b 100644
+index 73b2ad684e25dd852321930c44fb2cac92947489..8ba64e0cd47e303090ae2844b2f245c792e3b27f 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
-@@ -6513,6 +6513,19 @@ static int inventoryQuantitySelect(int inventoryWindowType, Object* item, int ma
+@@ -6522,6 +6522,19 @@ static int inventoryQuantitySelect(int inventoryWindowType, Object* item, int ma
  
              soundPlayFile("iisxxxx1");
  

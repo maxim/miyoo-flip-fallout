@@ -12,10 +12,10 @@ bags for the transfer. Count the selected item, not its owner,
 when tracking what was taken or planted.
 
 diff --git a/src/inventory.cc b/src/inventory.cc
-index 165d32fe9bd370a0577a488b140784dc9e49721c..446167b5e07e4393fb343222ae807a6b9ea6bfde 100644
+index 4b39891e2c3159dae333279adc5ed7ae5f1336e5..73b2ad684e25dd852321930c44fb2cac92947489 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
-@@ -5197,47 +5197,26 @@ int inventoryOpenLooting(Object* looter, Object* target)
+@@ -5204,51 +5204,28 @@ int inventoryOpenLooting(Object* looter, Object* target)
                      inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
                  }
              } else if ((mouseEvent & MouseButtonEvent::LeftButtonDown) != MouseButtonEvent::None) {
@@ -23,7 +23,9 @@ index 165d32fe9bd370a0577a488b140784dc9e49721c..446167b5e07e4393fb343222ae807a6b
 +                bool planting = keyCode >= 1000 && keyCode < 1000 + gInventorySlotsCount;
 +                if (planting || (keyCode >= 2000 && keyCode < 2000 + gInventorySlotsCount)) {
                      if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
+                         if (inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT)) {
+                             break;
+                         }
                      } else {
 -                        int slotIndex = keyCode - 1000;
 -                        if (slotIndex + _stack_offset[_curr_stack] < _pud->length) {
@@ -54,7 +56,9 @@ index 165d32fe9bd370a0577a488b140784dc9e49721c..446167b5e07e4393fb343222ae807a6b
 -                    }
 -                } else if (keyCode >= 2000 && keyCode < 2000 + gInventorySlotsCount) {
 -                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
--                        inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
+-                        if (inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT)) {
+-                            break;
+-                        }
 -                    } else {
 -                        int slotIndex = keyCode - 2000;
 -                        if (slotIndex + _target_stack_offset[_target_curr_stack] < _target_pud->length) {
@@ -75,7 +79,7 @@ index 165d32fe9bd370a0577a488b140784dc9e49721c..446167b5e07e4393fb343222ae807a6b
                                  stealingXp += stealXpOverride >= 0 ? stealXpOverride : stealingXpBonus;
                                  stealingXpBonus += 10;
                              }
-@@ -5276,9 +5255,10 @@ int inventoryOpenLooting(Object* looter, Object* target)
+@@ -5287,9 +5264,10 @@ int inventoryOpenLooting(Object* looter, Object* target)
      itemMoveAll(hiddenBox, target);
      objectDestroy(hiddenBox, nullptr);
  
@@ -89,7 +93,7 @@ index 165d32fe9bd370a0577a488b140784dc9e49721c..446167b5e07e4393fb343222ae807a6b
  
          // SFALL: Display actual xp received.
          int xpGained;
-@@ -5394,6 +5374,10 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+@@ -5405,6 +5383,10 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
      bool immediate = _ctrl_pressed();
      _drag_item_loop(item, immediate);
  
@@ -100,7 +104,7 @@ index 165d32fe9bd370a0577a488b140784dc9e49721c..446167b5e07e4393fb343222ae807a6b
      InventoryMoveResult result = INVENTORY_MOVE_RESULT_FAILED;
  
      if (isPlanting) {
-@@ -5407,8 +5391,8 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+@@ -5418,8 +5400,8 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
  
              if (quantityToMove != -1) {
                  bool skipMove = false;
@@ -111,7 +115,7 @@ index 165d32fe9bd370a0577a488b140784dc9e49721c..446167b5e07e4393fb343222ae807a6b
                      if (stealResult == SkillStealResult::Caught) {
                          result = INVENTORY_MOVE_RESULT_CAUGHT_STEALING;
                      } else if (stealResult == SkillStealResult::Fail) {
-@@ -5438,8 +5422,8 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+@@ -5449,8 +5431,8 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
  
              if (quantityToMove != -1) {
                  bool skipMove = false;

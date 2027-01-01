@@ -1,9 +1,9 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-31
+Date: 2027-01-01
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/inventory.cc b/src/inventory.cc
-index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70e80be372 100644
+index 8ba64e0cd47e303090ae2844b2f245c792e3b27f..d9414a6e2c019129d0dc07c76a7c17d8a322683f 100644
 --- a/src/inventory.cc
 +++ b/src/inventory.cc
 @@ -1,4 +1,6 @@
@@ -29,7 +29,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
 @@ -373,13 +379,14 @@ static void inventoryDrawCenteredText(unsigned char* buffer, int pitch, int widt
  static void inventoryExamineItem(Object* critter, Object* item);
  static void inventorySetLeftPaneCritter(Object* critter, Object* target, int inventoryWindowType);
- static void inventoryWindowOpenContextMenu(int eventCode, int inventoryWindowType);
+ static bool inventoryWindowOpenContextMenu(int eventCode, int inventoryWindowType);
 -static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr);
 +static bool _ctrl_pressed();
 +static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object* targetObj, bool isPlanting, int* stealXpOverridePtr, bool immediate = _ctrl_pressed(), bool padMove = false);
@@ -515,7 +515,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
  }
  
 -// 0x47304C
--static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
+-static bool inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
 +static const GameMouseActionMenuItem* inventoryContextActions(int keyCode, int inventoryWindowType,
 +    Object* item, Object** itemSlot, Object* owner, int& actionMenuItemsLength)
  {
@@ -525,7 +525,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
 -
 -    int quantity = _inven_from_button(keyCode, &item, &itemSlot, &owner);
 -    if (quantity == 0) {
--        return;
+-        return false;
 -    }
 -
      ItemType itemType = itemGetType(item);
@@ -546,7 +546,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
 -                inventoryExamineItem(_stack[0], item);
 -            }
 -            windowRefresh(gInventoryWindow);
--            return;
+-            return false;
 -        }
 -
 -        scheduler.finishUpdate();
@@ -569,17 +569,17 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
      const GameMouseActionMenuItem* actionMenuItems;
      if (keyCode == PARTY_WEAPON_SLOT_KEY || keyCode == PARTY_ARMOR_SLOT_KEY) {
          // Party member equipped items cannot be dropped from the slots.
-@@ -4644,6 +4824,55 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
+@@ -4644,6 +4824,55 @@ static bool inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
              }
          }
      }
 +    return actionMenuItems;
 +}
 +
-+static void inventoryRunContextAction(int keyCode, int inventoryWindowType, int actionMenuItem);
++static bool inventoryRunContextAction(int keyCode, int inventoryWindowType, int actionMenuItem);
 +
 +// 0x47304C
-+static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
++static bool inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
 +{
 +    Object* item;
 +    Object** itemSlot;
@@ -587,7 +587,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
 +
 +    int quantity = _inven_from_button(keyCode, &item, &itemSlot, &owner);
 +    if (quantity == 0) {
-+        return;
++        return false;
 +    }
 +
 +    MouseButtonEvent mouseEvent;
@@ -606,7 +606,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
 +                inventoryExamineItem(_stack[0], item);
 +            }
 +            windowRefresh(gInventoryWindow);
-+            return;
++            return false;
 +        }
 +
 +        scheduler.finishUpdate();
@@ -625,11 +625,13 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
  
      const InventoryWindowDescription* windowDescription = &(gInventoryWindowDescriptions[inventoryWindowType]);
      int windowWidth = inventoryGetWindowWidth(inventoryWindowType);
-@@ -4736,6 +4965,40 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
+@@ -4735,8 +4964,43 @@ static bool inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
+ 
      _display_inventory(_stack_offset[_curr_stack], -1, inventoryWindowType);
  
+-    bool shouldCloseWindow = false;
      int actionMenuItem = actionMenuItems[menuItemIndex];
-+    inventoryRunContextAction(keyCode, inventoryWindowType, actionMenuItem);
++    bool shouldCloseWindow = inventoryRunContextAction(keyCode, inventoryWindowType, actionMenuItem);
 +
 +    inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
 +
@@ -649,49 +651,65 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
 +    }
 +
 +    _adjust_fid();
++    return shouldCloseWindow;
 +}
 +
-+static void inventoryRunContextAction(int keyCode, int inventoryWindowType, int actionMenuItem)
++static bool inventoryRunContextAction(int keyCode, int inventoryWindowType, int actionMenuItem)
 +{
 +    Object* item;
 +    Object** itemSlot;
 +    Object* owner;
 +    int quantity = _inven_from_button(keyCode, &item, &itemSlot, &owner);
-+    if (quantity == 0) return;
++    if (quantity == 0) return false;
 +    ItemType itemType = itemGetType(item);
 +    bool isPartyMemberLootInventory = inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
 +        && owner != gDude
 +        && objectIsPartyMember(owner)
 +        && critterIsActive(owner);
++    bool shouldCloseWindow = false;
      switch (actionMenuItem) {
      case GAME_MOUSE_ACTION_MENU_ITEM_DROP: {
          bool inventoryMoveAlreadyChecked = false;
-@@ -4882,25 +5145,271 @@ static void inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
+@@ -4888,28 +5152,274 @@ static bool inventoryWindowOpenContextMenu(int keyCode, int inventoryWindowType)
      default:
          break;
      }
-+}
- 
+-
 -    inventorySetCursor(INVENTORY_WINDOW_CURSOR_ARROW);
+-
+-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL && actionMenuItem != GAME_MOUSE_ACTION_MENU_ITEM_LOOK) {
+-        inventoryRenderSummary();
+-    }
+-
+-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
+-        || inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
+-        _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, inventoryWindowType);
+-    }
+-
+-    _display_inventory(_stack_offset[_curr_stack], -1, inventoryWindowType);
+-
+-    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
+-        barterDisplayTables(gInventoryBarterBackgroundWindow, gPlayerTableObj, gBartererTableObj, -1);
+-    }
+-
+-    _adjust_fid();
+     return shouldCloseWindow;
+ }
+ 
 +// Pad shortcuts are additional destinations for the hand cursor, not
 +// synthetic drags. Context actions come from the mouse menu verbatim.
 +struct ItemActions {
 +    FlipPicker picker;
 +    InventoryAction actions[kFlipPickerCapacity] {};
- 
--    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_NORMAL && actionMenuItem != GAME_MOUSE_ACTION_MENU_ITEM_LOOK) {
--        inventoryRenderSummary();
++
 +    void add(InventoryAction action, const char* label)
 +    {
 +        if (picker.count >= kFlipPickerCapacity) return;
 +        const int i = picker.count++;
 +        actions[i] = action;
 +        snprintf(picker.name[i], sizeof(picker.name[i]), "%s", label);
-     }
- 
--    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_LOOT
--        || inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
--        _display_target_inventory(_target_stack_offset[_target_curr_stack], -1, _target_pud, inventoryWindowType);
++    }
++
 +    explicit ItemActions(int key)
 +    {
 +        Object* item;
@@ -735,12 +753,8 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
 +        add(InventoryAction::Examine, "Examine");
 +        if (allows(GAME_MOUSE_ACTION_MENU_ITEM_DROP)) add(InventoryAction::Drop, "Drop");
 +        picker.rows = picker.count;
-     }
- 
--    _display_inventory(_stack_offset[_curr_stack], -1, inventoryWindowType);
--
--    if (inventoryWindowType == INVENTORY_WINDOW_TYPE_TRADE) {
--        barterDisplayTables(gInventoryBarterBackgroundWindow, gPlayerTableObj, gBartererTableObj, -1);
++    }
++
 +    InventoryAction choose(SDL_Rect anchor)
 +    {
 +        picker.window = anchor;
@@ -754,9 +768,8 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
 +        }
 +        flipPickerClose();
 +        return choice >= 0 && choice < picker.count ? actions[choice] : InventoryAction::None;
-     }
- 
--    _adjust_fid();
++    }
++
 +    const char* quickLabel() const
 +    {
 +        if (actions[0] == InventoryAction::Examine) return "";
@@ -946,10 +959,12 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
 +    inventoryRenderSummary();
 +    _display_body(FrmId::Empty(), window);
 +    refresh(true);
- }
- 
++}
++
  // 0x473904
-@@ -5069,6 +5578,7 @@ int inventoryOpenLooting(Object* looter, Object* target)
+ int inventoryOpenLooting(Object* looter, Object* target)
+ {
+@@ -5076,6 +5586,7 @@ int inventoryOpenLooting(Object* looter, Object* target)
      bool isCaughtStealing = false;
      int stealingXp = 0;
      int stealingXpBonus = 10;
@@ -957,7 +972,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
      for (;;) {
          if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
              break;
-@@ -5080,6 +5590,19 @@ int inventoryOpenLooting(Object* looter, Object* target)
+@@ -5087,6 +5598,19 @@ int inventoryOpenLooting(Object* looter, Object* target)
  
          int keyCode = inputGetInput();
          MouseButtonEvent mouseEvent = mouseGetEvent();
@@ -977,7 +992,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
          InventoryScrollerDisplayContext inventoryScrollerContext { INVENTORY_WINDOW_TYPE_LOOT, nullptr };
          InventoryScrollerDisplayContext targetScrollerContext { INVENTORY_WINDOW_TYPE_LOOT, _target_pud };
          InventoryScroller lootInventoryScroller {
-@@ -5123,7 +5646,9 @@ int inventoryOpenLooting(Object* looter, Object* target)
+@@ -5130,7 +5654,9 @@ int inventoryOpenLooting(Object* looter, Object* target)
              break;
          }
  
@@ -988,7 +1003,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
          if (keyCode == 2502 || takeAllShortcut) {
              if (!_gIsSteal) {
                  if (takeAllShortcut) {
-@@ -5137,6 +5662,7 @@ int inventoryOpenLooting(Object* looter, Object* target)
+@@ -5144,6 +5670,7 @@ int inventoryOpenLooting(Object* looter, Object* target)
                      itemMoveAll(target, recipient);
                      // Take All moves even the bag the target pane was inside.
                      resetTargetStack(target);
@@ -996,7 +1011,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
                      refreshAfterTargetChange();
                  } else {
                      // Sorry, you cannot carry that much.
-@@ -5196,10 +5722,10 @@ int inventoryOpenLooting(Object* looter, Object* target)
+@@ -5203,10 +5730,10 @@ int inventoryOpenLooting(Object* looter, Object* target)
                  } else {
                      inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
                  }
@@ -1006,10 +1021,10 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
                  if (planting || (keyCode >= 2000 && keyCode < 2000 + gInventorySlotsCount)) {
 -                    if (gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
 +                    if (!padMove && gInventoryCursor == INVENTORY_WINDOW_CURSOR_ARROW) {
-                         inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT);
-                     } else {
-                         Object* item;
-@@ -5211,8 +5737,9 @@ int inventoryOpenLooting(Object* looter, Object* target)
+                         if (inventoryWindowOpenContextMenu(keyCode, INVENTORY_WINDOW_TYPE_LOOT)) {
+                             break;
+                         }
+@@ -5220,8 +5747,9 @@ int inventoryOpenLooting(Object* looter, Object* target)
  
                              int slotIndex = keyCode - (planting ? 1000 : 2000);
                              int stealXpOverride = -1;
@@ -1020,7 +1035,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
                              if (rc == INVENTORY_MOVE_RESULT_CAUGHT_STEALING) {
                                  isCaughtStealing = true;
                              } else if (rc == INVENTORY_MOVE_RESULT_SUCCESS && _gIsSteal
-@@ -5241,8 +5768,10 @@ int inventoryOpenLooting(Object* looter, Object* target)
+@@ -5250,8 +5778,10 @@ int inventoryOpenLooting(Object* looter, Object* target)
              break;
          }
  
@@ -1032,7 +1047,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
  
      if (critterCount != 0) {
          objectListFree(critters);
-@@ -5318,7 +5847,7 @@ int inventoryOpenStealing(Object* thief, Object* target)
+@@ -5327,7 +5857,7 @@ int inventoryOpenStealing(Object* thief, Object* target)
  
  // 0x474708
  // note: this is looting and stealing, not the inventory screen
@@ -1041,7 +1056,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
  {
      assert(stealXpOverridePtr != nullptr);
      *stealXpOverridePtr = -1;
-@@ -5371,8 +5900,9 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+@@ -5380,8 +5910,9 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
          windowRefreshRect(gInventoryWindow, &rect);
      }
  
@@ -1053,7 +1068,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
  
      // The current bags are transfer endpoints, never the actors in a steal.
      Object* thief = _stack[0];
-@@ -5381,9 +5911,9 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+@@ -5390,9 +5921,9 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
      InventoryMoveResult result = INVENTORY_MOVE_RESULT_FAILED;
  
      if (isPlanting) {
@@ -1065,7 +1080,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
              int quantityToMove = quantity;
              if (quantity > 1 && !immediate) {
                  quantityToMove = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity);
-@@ -5410,11 +5940,11 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
+@@ -5419,11 +5950,11 @@ static InventoryMoveResult _move_inventory(Object* item, int slotIndex, Object*
              }
          }
      } else {
@@ -1080,7 +1095,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
              int quantityToMove = quantity;
              if (quantity > 1 && !immediate) {
                  quantityToMove = inventoryQuantitySelect(INVENTORY_WINDOW_TYPE_MOVE_ITEMS, item, quantity);
-@@ -5603,11 +6133,9 @@ static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer
+@@ -5612,11 +6143,9 @@ static int barterGetMovedQuantity(Object* item, int maxQuantity, bool fromPlayer
      if (ProtoId(item) == ItemProtoTypeId::Money && !gGameDialogSpeakerIsPartyMember) {
          // Calculate change money automatically
          auto [totalCostNpc, totalCostPlayer] = barterComputeTablesValue(_stack[0], _target_stack[0]);
@@ -1095,7 +1110,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
              if (immediate) {
                  return suggestedValue;
              }
-@@ -5654,7 +6182,7 @@ static void _drag_item_loop(Object* item, bool immediate)
+@@ -5663,7 +6192,7 @@ static void _drag_item_loop(Object* item, bool immediate)
  }
  
  // 0x474DAC barter_move_inventory
@@ -1104,7 +1119,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
  {
      Rect rect;
      if (fromDude) {
-@@ -5683,11 +6211,10 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
+@@ -5692,11 +6221,10 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
          windowRefreshRect(gInventoryWindow, &rect);
      }
  
@@ -1118,7 +1133,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
              int quantityToMove = barterGetMovedQuantity(item, quantity, true, true, immediate);
              if (quantityToMove != -1) {
                  if (itemMoveForce(_inven_dude, sourceTable, item, quantityToMove) == -1) {
-@@ -5696,7 +6223,7 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
+@@ -5705,7 +6233,7 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
              }
          }
      } else {
@@ -1127,7 +1142,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
              int quantityToMove = barterGetMovedQuantity(item, quantity, false, true, immediate);
              if (quantityToMove != -1) {
                  if (itemMoveForce(npc, sourceTable, item, quantityToMove) == -1) {
-@@ -5710,7 +6237,7 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
+@@ -5719,7 +6247,7 @@ static void barterMoveToTable(Object* item, int quantity, int slotIndex, int ind
  }
  
  // 0x475070 barter_move_from_table_inventory
@@ -1136,7 +1151,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
  {
      if (inventoryWouldCycle(item, fromDude ? _inven_dude : npc)) return;
  
-@@ -5741,11 +6268,10 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
+@@ -5750,11 +6278,10 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
          windowRefreshRect(gInventoryWindow, &rect);
      }
  
@@ -1150,7 +1165,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
              int quantityToMove = barterGetMovedQuantity(item, quantity, true, false, immediate);
              if (quantityToMove != -1) {
                  if (itemMoveForce(sourceTable, _inven_dude, item, quantityToMove) == -1) {
-@@ -5754,7 +6280,7 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
+@@ -5763,7 +6290,7 @@ static void barterMoveFromTable(Object* item, int quantity, int slotIndex, Objec
              }
          }
      } else {
@@ -1159,7 +1174,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
              int quantityToMove = barterGetMovedQuantity(item, quantity, false, false, immediate);
              if (quantityToMove != -1) {
                  if (itemMoveForce(sourceTable, npc, item, quantityToMove) == -1) {
-@@ -5783,6 +6309,8 @@ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable,
+@@ -5792,6 +6319,8 @@ static void barterDisplayTables(int win, Object* leftTable, Object* rightTable,
      auto [requestValue, offerValue] = gGameDialogSpeakerIsPartyMember
          ? barterComputeTablesWeight(_stack[0], _target_stack[0])
          : barterComputeTablesValue(_stack[0], _target_stack[0]);
@@ -1168,7 +1183,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
  
      if (leftTable != nullptr) {
          inventoryUpdateScrollButtons(playerTableScrollUpButton, playerTableScrollDownButton,
-@@ -5962,6 +6490,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
+@@ -5971,6 +6500,7 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
          assert(false && "Should be unreachable");
      }
  
@@ -1176,7 +1191,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
      int keyCode = -1;
      for (;;) {
          if (keyCode == KEY_ESCAPE || _game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
-@@ -5971,6 +6500,13 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
+@@ -5980,6 +6510,13 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
          keyCode = inputGetInput();
          MouseButtonEvent mouseEvent = mouseGetEvent();
          barterClampTableOffsets();
@@ -1190,7 +1205,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
          InventoryScrollerDisplayContext inventoryScrollerContext { INVENTORY_WINDOW_TYPE_TRADE, nullptr };
          InventoryScrollerDisplayContext targetScrollerContext { INVENTORY_WINDOW_TYPE_TRADE, _target_pud };
          InventoryScrollerBarterContext barterScrollerContext { win, playerTable, bartererTable };
-@@ -6096,85 +6632,41 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
+@@ -6105,85 +6642,41 @@ void barterProcessUI(int win, Object* barterer, Object* playerTable, Object* bar
                  } else {
                      inventorySetCursor(INVENTORY_WINDOW_CURSOR_HAND);
                  }
@@ -1299,7 +1314,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
  
      itemMoveAll(hiddenBox, barterer);
      objectDestroy(hiddenBox, nullptr);
-@@ -6320,36 +6812,22 @@ static void inventoryUnloadWeaponToOwner(Object* owner, Object* weapon)
+@@ -6329,36 +6822,22 @@ static void inventoryUnloadWeaponToOwner(Object* owner, Object* weapon)
      }
  }
  
@@ -1349,7 +1364,7 @@ index 3a71a020e9a67a4b258a65bc4e77b58e021f671b..00dd32eca9d1c7ca424f2247dc233f70
          return INVENTORY_AMMO_MOVE_RESULT_FAILED;
      }
  
-@@ -6962,4 +7440,10 @@ int inventoryUnwieldSlot(Object* critter, InvenSlot slot)
+@@ -6971,4 +7450,10 @@ int inventoryUnwieldSlot(Object* critter, InvenSlot slot)
      return 0;
  }
  
