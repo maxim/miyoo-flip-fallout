@@ -15,10 +15,10 @@ passes meanwhile, and don't go on with other events once something
 has stopped the rest.
 
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index aaee72a0fe2f90fbf388a83734f2d381c08abd94..997af3e5216e29c1d217d4124e6012c23a50b71a 100644
+index 5b1843adce89c737d37edac72d69cfe7607242d6..c0da271f2afec6c26cb411bae1265e103ace7d0d 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
-@@ -2192,10 +2192,13 @@ static void pipboyWindowDestroyButtons()
+@@ -2205,10 +2205,13 @@ static void pipboyWindowDestroyButtons()
  
  static bool pipboyRestSetGameTime(unsigned int newGameTime, RestEventType eventType, int hours, int minutes, int healingMinutes, unsigned int& lastRestTimerGameTime)
  {
@@ -33,7 +33,7 @@ index aaee72a0fe2f90fbf388a83734f2d381c08abd94..997af3e5216e29c1d217d4124e6012c2
  
      if (!wmRestModeNoHealing() && healingMinutes > 0 && _Check4Health(healingMinutes)) {
          _AddHealth();
-@@ -2204,6 +2207,32 @@ static bool pipboyRestSetGameTime(unsigned int newGameTime, RestEventType eventT
+@@ -2217,6 +2220,32 @@ static bool pipboyRestSetGameTime(unsigned int newGameTime, RestEventType eventT
      return rc;
  }
  
@@ -66,7 +66,7 @@ index aaee72a0fe2f90fbf388a83734f2d381c08abd94..997af3e5216e29c1d217d4124e6012c2
  // 0x499A24
  static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
  {
-@@ -2237,19 +2266,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+@@ -2250,19 +2279,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
                  unsigned int start = getTicks();
  
                  unsigned int projectedGameTime = (unsigned int)((double)iteration / minuteRestIterations * ((double)minutes * 600.0) + (double)gameTime);
@@ -88,7 +88,7 @@ index aaee72a0fe2f90fbf388a83734f2d381c08abd94..997af3e5216e29c1d217d4124e6012c2
                  }
  
                  if (!rc) {
-@@ -2276,6 +2294,10 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+@@ -2289,6 +2307,10 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
                  scheduler.finishUpdate();
              }
  
@@ -99,7 +99,7 @@ index aaee72a0fe2f90fbf388a83734f2d381c08abd94..997af3e5216e29c1d217d4124e6012c2
              if (!rc) {
                  RestEventType eventType = hours == 0 ? REST_EVENT_TYPE_COMPLETE : REST_EVENT_TYPE_PROGRESS;
                  rc = pipboyRestSetGameTime(gameTime + 600 * minutes, eventType, hours, minutes, minutes, lastRestTimerGameTime);
-@@ -2308,19 +2330,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+@@ -2321,19 +2343,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
                      }
                  }
  
@@ -121,7 +121,7 @@ index aaee72a0fe2f90fbf388a83734f2d381c08abd94..997af3e5216e29c1d217d4124e6012c2
                  }
  
                  if (!rc) {
-@@ -2340,6 +2351,10 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+@@ -2353,6 +2364,10 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
                  scheduler.finishUpdate();
              }
  
@@ -132,7 +132,7 @@ index aaee72a0fe2f90fbf388a83734f2d381c08abd94..997af3e5216e29c1d217d4124e6012c2
              if (!rc) {
                  rc = pipboyRestSetGameTime(gameTime + GAME_TIME_TICKS_PER_HOUR * hours, REST_EVENT_TYPE_COMPLETE, hours, minutes, 0, lastRestTimerGameTime);
              }
-@@ -2408,8 +2423,9 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+@@ -2421,8 +2436,9 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
          }
      }
  

@@ -1,12 +1,12 @@
 From: Max Chernyak <hello@max.engineer>
-Date: 2026-12-28
+Date: 2027-01-02
 Subject: Changes for the Miyoo Flip
 
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b3666675c40277 100644
+index 1ba8c8853202b7d42ac0eaa267f5b01629af5ce2..31d4f22983ba5615321b0652dc89de60eafcb848 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
-@@ -23,6 +23,8 @@
+@@ -24,6 +24,8 @@
  #include "game_movie.h"
  #include "game_sound.h"
  #include "geometry.h"
@@ -15,7 +15,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
  #include "input.h"
  #include "interface.h"
  #include "kb.h"
-@@ -530,6 +532,126 @@ static void renderNavigationButtons(int _view_page, int totalPages, bool isSubPa
+@@ -534,6 +536,126 @@ static void renderNavigationButtons(int _view_page, int totalPages, bool isSubPa
      }
  }
  
@@ -142,7 +142,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
  // 0x497004
  int pipboyOpen(PipboyOpenIntent intent)
  {
-@@ -553,13 +675,18 @@ int pipboyOpen(PipboyOpenIntent intent)
+@@ -557,13 +679,18 @@ int pipboyOpen(PipboyOpenIntent intent)
      mouseGetPositionInWindow(gPipboyWindow, &gPipboyPreviousMouseX, &gPipboyPreviousMouseY);
      gPipboyLastEventTimestamp = getTicks();
  
@@ -165,7 +165,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
  
          if (intent == PipboyOpenIntent::Rest) {
              keyCode = 504;
-@@ -574,6 +701,7 @@ int pipboyOpen(PipboyOpenIntent intent)
+@@ -578,6 +705,7 @@ int pipboyOpen(PipboyOpenIntent intent)
              gPipboyPreviousMouseY = gPipboyMouseY;
          } else {
              if (getTicks() - gPipboyLastEventTimestamp > PIPBOY_IDLE_TIMEOUT) {
@@ -173,7 +173,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
                  pipboyRenderScreensaver();
  
                  gPipboyLastEventTimestamp = getTicks();
-@@ -582,6 +710,7 @@ int pipboyOpen(PipboyOpenIntent intent)
+@@ -586,6 +714,7 @@ int pipboyOpen(PipboyOpenIntent intent)
          }
  
          if (keyCode == KEY_CTRL_Q || keyCode == KEY_CTRL_X || keyCode == KEY_F10) {
@@ -181,7 +181,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
              showQuitConfirmationDialog();
              break;
          }
-@@ -602,11 +731,13 @@ int pipboyOpen(PipboyOpenIntent intent)
+@@ -606,11 +735,13 @@ int pipboyOpen(PipboyOpenIntent intent)
              // A rejected alarm must leave the previous page intact.
              if (gPipboyTab == kPipStatus) {
                  _view_page_quest = _view_page_holodisk = 0;
@@ -195,7 +195,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
              }
          } else if (gPipboyTab != kPipLogo) {
              if (keyCode >= 505 && keyCode <= 527) {
-@@ -622,9 +753,11 @@ int pipboyOpen(PipboyOpenIntent intent)
+@@ -626,9 +757,11 @@ int pipboyOpen(PipboyOpenIntent intent)
              break;
          }
  
@@ -207,7 +207,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
      touch_set_touchscreen_mode(false);
  
      pipboyWindowFree();
-@@ -679,7 +812,8 @@ static PipboyOpenIntent pipboyWindowInit(PipboyOpenIntent intent)
+@@ -683,7 +816,8 @@ static PipboyOpenIntent pipboyWindowInit(PipboyOpenIntent intent)
      _rest_time = 0;
      gPipboyCurrentLine = 0;
      gPipboyWindowButtonCount = 0;
@@ -217,7 +217,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
      gPipboyWindowButtonStart = 0;
      _hot_back_line = 0;
  
-@@ -1070,11 +1204,12 @@ static bool pipboyStepPage(int& page, int pages, int direction)
+@@ -1080,11 +1214,12 @@ static bool pipboyStepPage(int& page, int pages, int direction)
      return true;
  }
  
@@ -233,7 +233,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
      if (changed) {
          soundPlayFile("ib1p1xx1");
          pipboyWindowHandleStatus(kPipList);
-@@ -1184,11 +1319,11 @@ static void pipboyWindowHandleStatus(int userInput)
+@@ -1194,11 +1329,11 @@ static void pipboyWindowHandleStatus(int userInput)
  
          pipboyWindowRenderQuestLocationList(-1);
          gPipboyWindowHolodisksCount = pipboyWindowRenderHolodiskList(-1);
@@ -249,7 +249,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
          // The mouse footer steps both columns, even when their pages differ.
          renderListNavigation(_view_page_quest > 0 || _view_page_holodisk > 0,
              _view_page_quest + 1 < totalPages || _view_page_holodisk + 1 < holodiskPages);
-@@ -1202,7 +1337,7 @@ static void pipboyWindowHandleStatus(int userInput)
+@@ -1212,7 +1347,7 @@ static void pipboyWindowHandleStatus(int userInput)
      const int direction = pipboyPageDirection(userInput);
      if (!_stat_flag && !_holo_flag) {
          if (direction) {
@@ -258,7 +258,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
          } else if (gPipboyMouseX != 429) {
              pipboyOpenStatusRow(gPipboyMouseX > 429, userInput);
          }
-@@ -1925,6 +2060,7 @@ static void pipboyHandleVideoArchive(int eventCode)
+@@ -1938,6 +2073,7 @@ static void pipboyHandleVideoArchive(int eventCode)
          }
  
          if (gameMovieIsValid(movie)) {
@@ -266,7 +266,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
              gameMoviePlay(movie, GameMovieFlags::FadeIn | GameMovieFlags::FadeOut | GameMovieFlags::PauseMusic);
          } else {
              debugPrint("\n ** Selected movie not found in list! **\n");
-@@ -2008,6 +2144,7 @@ static void pipboyHandleAlarmClock(int eventCode)
+@@ -2021,6 +2157,7 @@ static void pipboyHandleAlarmClock(int eventCode)
          } else {
              soundPlayFile("iisxxxx1");
  
@@ -274,7 +274,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
              // You cannot rest at this location!
              const char* text = getmsg(&gPipboyMessageList, &gPipboyMessageListItem, 215);
              showDialogBox(text, nullptr, 0, 192, 135, COLOR_AMBER, nullptr, COLOR_AMBER, DialogBoxOptions::Large);
-@@ -2016,7 +2153,7 @@ static void pipboyHandleAlarmClock(int eventCode)
+@@ -2029,7 +2166,7 @@ static void pipboyHandleAlarmClock(int eventCode)
              // appropriate handler (not the alarm clock).
              gPipboyTab = gPipboyPrevTab;
          }
@@ -283,7 +283,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
          soundPlayFile("ib1p1xx1");
  
          pipboyWindowRenderRestOptions(eventCode - 3);
-@@ -2149,14 +2286,14 @@ static void pipboyWindowCreateButtons(int start, int count, bool createBottomNav
+@@ -2162,14 +2299,14 @@ static void pipboyWindowCreateButtons(int start, int count, bool createBottomNav
                  break;
              }
  
@@ -300,7 +300,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
          _hot_back_line = _button != -1;
      }
  }
-@@ -2240,6 +2377,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+@@ -2253,6 +2390,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
          RestDepthGuard() { pipboyRestDepth++; }
          ~RestDepthGuard() { pipboyRestDepth--; }
      } restDepthGuard;
@@ -309,7 +309,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
  
      gameMouseSetCursor(MOUSE_CURSOR_WAIT_WATCH);
  
-@@ -2275,7 +2414,7 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+@@ -2288,7 +2427,7 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
                  }
  
                  if (!rc) {
@@ -318,7 +318,7 @@ index 741c1a76f51e8eac77f70d9ce18c5af5ab57b270..7b5774836c71240c8ea02aef08b36666
                      if (keyCode == KEY_ESCAPE) {
                          rc = scriptHooks_RestTimer(lastRestTimerGameTime, REST_EVENT_TYPE_CANCEL, hours, minutes);
                      } else if (_game_user_wants_to_quit != GAME_QUIT_REQUEST_NONE) {
-@@ -2322,7 +2461,7 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+@@ -2335,7 +2474,7 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
  
                  unsigned int projectedGameTime = (unsigned int)((double)hour / hourRestIterations * (hours * GAME_TIME_TICKS_PER_HOUR) + gameTime);
                  if (!rc) {

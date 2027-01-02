@@ -10,7 +10,7 @@ other talking head fell silent when asked. Let scripts that don't
 belong to anybody speak, as before.
 
 diff --git a/src/interpreter_extra.cc b/src/interpreter_extra.cc
-index 324651cc43891175b4d85ff164784d6338c0f107..f794be5fa15aedbdfd38755ca8526ab3967f22b9 100644
+index feb15682f077ebeb3359a90ce13e81be40f4dd41..4cb5cc60e812e63a3d7d6b698b097574186eb686 100644
 --- a/src/interpreter_extra.cc
 +++ b/src/interpreter_extra.cc
 @@ -3074,9 +3074,11 @@ static void opGetMessageString(Program* program)

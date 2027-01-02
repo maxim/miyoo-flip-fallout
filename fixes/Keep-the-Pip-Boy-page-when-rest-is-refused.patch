@@ -12,10 +12,10 @@ switch. Treat the opening logo as having no active tab so a page
 key can't act on an earlier selection.
 
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index fcb4a84e40ad85ffa3c3d015cd62c7d0187b6805..6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f 100644
+index 1126e1db7534d6e49a6f0abe8ca36a1b0e6a94ba..471984ef2bdd4a9c34f9b47bfde66ecf29b8a6f7 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
-@@ -565,6 +565,11 @@ int pipboyOpen(PipboyOpenIntent intent)
+@@ -569,6 +569,11 @@ int pipboyOpen(PipboyOpenIntent intent)
      mouseGetPositionInWindow(gPipboyWindow, &gPipboyPreviousMouseX, &gPipboyPreviousMouseY);
      gPipboyLastEventTimestamp = getTicks();
  
@@ -27,7 +27,7 @@ index fcb4a84e40ad85ffa3c3d015cd62c7d0187b6805..6b6d109b001a8f41a5debeeb7ea12e16
      while (true) {
          int keyCode = inputGetInput();
  
-@@ -605,22 +610,24 @@ int pipboyOpen(PipboyOpenIntent intent)
+@@ -609,22 +614,24 @@ int pipboyOpen(PipboyOpenIntent intent)
              // (alarm clock in particular) can fallback if something goes wrong.
              gPipboyPrevTab = gPipboyTab;
  

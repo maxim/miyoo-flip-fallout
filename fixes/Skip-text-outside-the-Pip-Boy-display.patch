@@ -11,10 +11,10 @@ Check the line and its pixel bounds before drawing the text or
 its strike-through.
 
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index 6f3c87903111e7c772e8a1cb5cf2ef2c5b5d679a..aaee72a0fe2f90fbf388a83734f2d381c08abd94 100644
+index 1b2944a641a4eb7a31bde6022f828546d0bb4c8f..5b1843adce89c737d37edac72d69cfe7607242d6 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
-@@ -1023,10 +1023,14 @@ static void pipboyDrawText(const char* text, PipboyTextOptions flags, ColorWithF
+@@ -1033,10 +1033,14 @@ static void pipboyDrawText(const char* text, PipboyTextOptions flags, ColorWithF
          left += 260 - length;
      }
  

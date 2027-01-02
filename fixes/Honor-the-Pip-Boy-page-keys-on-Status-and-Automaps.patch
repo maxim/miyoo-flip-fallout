@@ -13,10 +13,10 @@ runs out. Rebuild the buttons for the visible rows, including the
 footer, and ignore selections outside the current page.
 
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c5b5d679a 100644
+index 471984ef2bdd4a9c34f9b47bfde66ecf29b8a6f7..1b2944a641a4eb7a31bde6022f828546d0bb4c8f 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
-@@ -419,9 +419,6 @@ int _location_count;
+@@ -423,9 +423,6 @@ int _location_count;
  // automap location map count
  int _map_count;
  
@@ -26,7 +26,7 @@ index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c
  // 0x664510 hot_line_start
  int gPipboyWindowButtonStart;
  
-@@ -466,13 +463,11 @@ unsigned char _holo_flag;
+@@ -470,13 +467,11 @@ unsigned char _holo_flag;
  // 0x66452A stat_flag
  unsigned char _stat_flag;
  
@@ -45,7 +45,7 @@ index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c
  
  static int gPipboyPrevTab;
  
-@@ -494,7 +489,16 @@ static bool vaultSuitAvailable = false;
+@@ -498,7 +493,16 @@ static bool vaultSuitAvailable = false;
  
  static FrmImage _pipboyFrmImages[PIPBOY_FRM_COUNT];
  
@@ -63,7 +63,7 @@ index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c
  static void renderNavigationButtons(int _view_page, int totalPages, bool isSubPage)
  {
  
-@@ -522,23 +526,7 @@ static void renderNavigationButtons(int _view_page, int totalPages, bool isSubPa
+@@ -526,23 +530,7 @@ static void renderNavigationButtons(int _view_page, int totalPages, bool isSubPa
          pipboyDrawText(text2, PipboyTextOptions::AlignmentRightColumnCenter, COLOR_GREEN);
  
      } else {
@@ -88,7 +88,7 @@ index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c
      }
  }
  
-@@ -1061,35 +1049,70 @@ static void renderPagination(int currentPage, int totalPages)
+@@ -1071,35 +1059,70 @@ static void renderPagination(int currentPage, int totalPages)
      }
  }
  
@@ -182,7 +182,7 @@ index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c
  }
  
  // NOTE: Collapsed.
-@@ -1126,7 +1149,7 @@ int pipboyGetWindow()
+@@ -1136,7 +1159,7 @@ int pipboyGetWindow()
  // 0x497BD8
  static void pipboyWindowHandleStatus(int userInput)
  {
@@ -191,7 +191,7 @@ index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c
          pipboyWindowDestroyButtons();
          blitBufferToBuffer(_pipboyFrmImages[PIPBOY_FRM_BACKGROUND].getData() + PIPBOY_WINDOW_WIDTH * PIPBOY_WINDOW_CONTENT_VIEW_Y + PIPBOY_WINDOW_CONTENT_VIEW_X,
              PIPBOY_WINDOW_CONTENT_VIEW_WIDTH,
-@@ -1157,149 +1180,46 @@ static void pipboyWindowHandleStatus(int userInput)
+@@ -1167,149 +1190,46 @@ static void pipboyWindowHandleStatus(int userInput)
  
          pipboyWindowRenderQuestLocationList(-1);
          gPipboyWindowHolodisksCount = pipboyWindowRenderHolodiskList(-1);
@@ -370,7 +370,7 @@ index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c
      }
  }
  
-@@ -1474,8 +1394,6 @@ static void pipboyWindowRenderQuestLocationList(int selectedQuestLocation)
+@@ -1487,8 +1407,6 @@ static void pipboyWindowRenderQuestLocationList(int selectedQuestLocation)
          gPipboyWindowQuestsCurrentPageCount = 0;
          const char* text = getmsg(&gPipboyMessageList, &gPipboyMessageListItem, 203);
          pipboyDrawText(text, PipboyTextOptions::None, COLOR_GREEN);
@@ -379,7 +379,7 @@ index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c
          return;
      }
  
-@@ -1500,12 +1418,6 @@ static void pipboyWindowRenderQuestLocationList(int selectedQuestLocation)
+@@ -1513,12 +1431,6 @@ static void pipboyWindowRenderQuestLocationList(int selectedQuestLocation)
          pipboyDrawText(questLocation, PipboyTextOptions::None, color);
          gPipboyCurrentLine += 1;
      }
@@ -392,7 +392,7 @@ index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c
  }
  
  // 0x4988A0
-@@ -1644,8 +1556,8 @@ static int pipboyWindowRenderHolodiskList(int selectedHolodiskEntry)
+@@ -1657,8 +1569,8 @@ static int pipboyWindowRenderHolodiskList(int selectedHolodiskEntry)
      }
  
      // Calculate pagination
@@ -403,7 +403,7 @@ index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c
      if (_view_page_holodisk < 0) _view_page_holodisk = 0;
  
      int startIdx = _view_page_holodisk * maxEntriesPerPage;
-@@ -1691,7 +1603,7 @@ static int _qscmp(const void* a1,
+@@ -1704,7 +1616,7 @@ static int _qscmp(const void* a1,
  // 0x498D40
  static void pipboyWindowHandleAutomaps(int userInput)
  {
@@ -412,7 +412,7 @@ index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c
          pipboyWindowDestroyButtons();
          blitBufferToBuffer(_pipboyFrmImages[PIPBOY_FRM_BACKGROUND].getData() + PIPBOY_WINDOW_WIDTH * PIPBOY_WINDOW_CONTENT_VIEW_Y + PIPBOY_WINDOW_CONTENT_VIEW_X,
              PIPBOY_WINDOW_CONTENT_VIEW_WIDTH,
-@@ -1703,7 +1615,8 @@ static void pipboyWindowHandleAutomaps(int userInput)
+@@ -1716,7 +1628,8 @@ static void pipboyWindowHandleAutomaps(int userInput)
          const char* title = getmsg(&gPipboyMessageList, &gPipboyMessageListItem, 205);
          pipboyDrawText(title, PipboyTextOptions::AlignmentCenter | PipboyTextOptions::Underline, COLOR_GREEN);
  
@@ -422,7 +422,7 @@ index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c
  
          pipboyWindowCreateButtons(2, _location_count, true); // create buttons for main page
          main_sub_mode = 0; // Set mode for handling navigation (main or sub navigation)
-@@ -1714,74 +1627,43 @@ static void pipboyWindowHandleAutomaps(int userInput)
+@@ -1727,74 +1640,43 @@ static void pipboyWindowHandleAutomaps(int userInput)
          return;
      }
  
@@ -529,7 +529,7 @@ index 6b6d109b001a8f41a5debeeb7ea12e16bc0b2c5f..6f3c87903111e7c772e8a1cb5cf2ef2c
  }
  
  // 0x498F30
-@@ -2271,6 +2153,7 @@ static void pipboyWindowCreateButtons(int start, int count, bool createBottomNav
+@@ -2284,6 +2166,7 @@ static void pipboyWindowCreateButtons(int start, int count, bool createBottomNav
  
      if (createBottomNavigationButton) {
          _button = buttonCreate(gPipboyWindow, 254, height * gPipboyLinesCount + PIPBOY_WINDOW_CONTENT_VIEW_Y, 350, height, -1, -1, -1, 528, nullptr, nullptr, nullptr, BUTTON_FLAG_TRANSPARENT);

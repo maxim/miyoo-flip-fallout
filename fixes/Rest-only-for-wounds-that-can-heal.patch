@@ -29,10 +29,10 @@ index 948fa1d42dda468c6b850ba7652e231c900fa1fb..336dc0d0eed75ae828467a5d3219305f
          int currentHp = critterGetHitPoints(object);
          int maximumHp = critterGetStat(object, STAT_MAXIMUM_HIT_POINTS);
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index 997af3e5216e29c1d217d4124e6012c23a50b71a..741c1a76f51e8eac77f70d9ce18c5af5ab57b270 100644
+index c0da271f2afec6c26cb411bae1265e103ace7d0d..1ba8c8853202b7d42ac0eaa267f5b01629af5ce2 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
-@@ -2377,7 +2377,9 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+@@ -2390,7 +2390,9 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
              // First pass - healing dude is the top priority.
              int hpToHeal = maxHp - currentHp;
              int healingRate = critterGetStat(gDude, STAT_HEALING_RATE);
@@ -43,7 +43,7 @@ index 997af3e5216e29c1d217d4124e6012c23a50b71a..741c1a76f51e8eac77f70d9ce18c5af5
              while (!rc && hoursToHeal != 0) {
                  if (hoursToHeal <= 24) {
                      rc = pipboyRest(hoursToHeal, 0);
-@@ -2393,7 +2395,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+@@ -2406,7 +2408,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
              // performed in 3 hour increments.
              currentHp = critterGetHitPoints(gDude);
              maxHp = critterGetStat(gDude, STAT_MAXIMUM_HIT_POINTS);
@@ -53,7 +53,7 @@ index 997af3e5216e29c1d217d4124e6012c23a50b71a..741c1a76f51e8eac77f70d9ce18c5af5
  
              if (duration == PIPBOY_REST_DURATION_UNTIL_PARTY_HEALED) {
                  int partyHpToHeal = partyGetMaxWoundToHealByRest();
-@@ -2405,7 +2408,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
+@@ -2418,7 +2421,8 @@ static bool pipboyRest(int hours, int minutes, PipboyRestDuration duration)
              while (!rc && hpToHeal != 0) {
                  currentHp = critterGetHitPoints(gDude);
                  maxHp = critterGetStat(gDude, STAT_MAXIMUM_HIT_POINTS);

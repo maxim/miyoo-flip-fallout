@@ -11,10 +11,10 @@ Check for another entry before comparing locations. Return to
 the list if the selection no longer matches a visible quest.
 
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index 2b94cfd3671ff90dea2273c94e6086f5d60d62a0..c7b8040fe3ddaa80a29ed8149e5f209085bcf6e8 100644
+index bb6781a4f84f9e09730c132483b60e76d63df7eb..c22e89a6b613ac4f49296e2c5caf33f3ac002f63 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
-@@ -1315,7 +1315,7 @@ static void pipboyWindowQuestList(int selectedLocationIndex)
+@@ -1325,7 +1325,7 @@ static void pipboyWindowQuestList(int selectedLocationIndex)
              validQuestLocationCount += 1;
  
              // Skip quests in the same location
@@ -23,7 +23,7 @@ index 2b94cfd3671ff90dea2273c94e6086f5d60d62a0..c7b8040fe3ddaa80a29ed8149e5f2090
                  if (gQuestDescriptions[index].location != gQuestDescriptions[index + 1].location) {
                      break;
                  }
-@@ -1323,6 +1323,11 @@ static void pipboyWindowQuestList(int selectedLocationIndex)
+@@ -1333,6 +1333,11 @@ static void pipboyWindowQuestList(int selectedLocationIndex)
          }
      }
  

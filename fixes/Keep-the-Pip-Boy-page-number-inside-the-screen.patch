@@ -9,10 +9,10 @@ of the separator. Align the full label to the right of the text
 area instead.
 
 diff --git a/src/pipboy.cc b/src/pipboy.cc
-index 19df49d396b3ad49be25f2a58ccff4634d5120f0..2b94cfd3671ff90dea2273c94e6086f5d60d62a0 100644
+index 1551d0767057136d492eea69aecaa6b4f295e037..bb6781a4f84f9e09730c132483b60e76d63df7eb 100644
 --- a/src/pipboy.cc
 +++ b/src/pipboy.cc
-@@ -1033,8 +1033,9 @@ static void renderPagination(int currentPage, int totalPages)
+@@ -1043,8 +1043,9 @@ static void renderPagination(int currentPage, int totalPages)
          char formattedText[60]; // Ensure sufficient size
          snprintf(formattedText, sizeof(formattedText), "%d %s %d", currentPage + 1, of, totalPages);
  
